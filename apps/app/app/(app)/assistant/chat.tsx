@@ -100,12 +100,35 @@ export function Chat({
   const fileRef = useRef<HTMLInputElement>(null);
   const idRef = useRef(conversationId);
   const abortRef = useRef<AbortController | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  // Whether the page follows the chat as it grows. A new chat starts at the top, with its starters.
+  const follow = useRef(initial.length > 0);
 
+  // The page keeps to the bottom while a reply streams in, but only while the person is there: scrolling up to read
+  // stops it, and getting back to the bottom starts it again. The page is what scrolls, and the composer and the note
+  // under the list are part of it, so "the bottom" is the page's own bottom, not the end of the list.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [messages]);
+    const page = document.documentElement;
+    const atBottom = () => page.scrollHeight - innerHeight - scrollY < 80;
+    let lastY = scrollY;
+    function onScroll() {
+      // The chat itself only ever scrolls down, so a move up is the person.
+      if (atBottom()) follow.current = true;
+      else if (scrollY < lastY) follow.current = false;
+      lastY = scrollY;
+    }
+    // Anything that makes the page taller (a word, a picture, a file loading) keeps it at the bottom. "instant",
+    // because the page has scroll-behavior: smooth, and a smooth scroll per word lags behind and fights the reader.
+    const grown = new ResizeObserver(() => {
+      if (follow.current) scrollTo({ top: page.scrollHeight, behavior: "instant" });
+    });
+    grown.observe(document.body);
+    addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      grown.disconnect();
+      removeEventListener("scroll", onScroll);
+    };
+  }, []);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -134,6 +157,8 @@ export function Chat({
     setPictures([]);
     setPictureError("");
     setBusy(true);
+    // Sending is asking to see the answer, even from further up the chat.
+    follow.current = true;
     const ac = new AbortController();
     abortRef.current = ac;
     setMessages((all) => [
@@ -265,7 +290,6 @@ export function Chat({
             ))}
           </ol>
         )}
-        <div ref={endRef} />
       </div>
 
       <form
