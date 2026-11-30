@@ -5,7 +5,7 @@ import { currentMonth, isMonthKey, monthOf } from "@/lib/core/dates";
 import { getAccounts } from "@/lib/modules/accounts/service";
 import { getBudgetProgress, statusOf } from "@/lib/modules/budgets/service";
 import { getCategories } from "@/lib/modules/categories/service";
-import { getMonthlyFlow, getSpendingByCategory } from "@/lib/modules/reports/service";
+import { getCategoryTrend, getFlowTotals, getMonthlyFlow, getSpendingByCategory } from "@/lib/modules/reports/service";
 import { getTotals, getTransactions } from "@/lib/modules/transactions/service";
 import { log } from "@/lib/core/log";
 import { SANDBOX_ROWS, type TurnSandbox, sandboxTransactions } from "@/lib/modules/files/service";
@@ -169,14 +169,16 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
 
   const spendingByCategory = tool(
     async (a, config) => {
-      const rows = await getSpendingByCategory(userId, { start: a.from, end: a.to });
-      const view = keep("spending_by_category", rows);
-      if (wantsSave(a)) return saved("spending_by_category", a, rows, rows.length, config?.signal, view);
-      return JSON.stringify({ ...view, rows });
+      const range = { start: a.from, end: a.to };
+      const [rows, totals] = await Promise.all([getSpendingByCategory(userId, range), getFlowTotals(userId, range)]);
+      // The view also gets money in for the same dates, so it can show where it went.
+      const view = keep("spending_by_category", { categories: rows.map(({ name, spent, count }) => ({ name, spent, count })), ...totals });
+      if (wantsSave(a)) return saved("spending_by_category", a, rows, rows.length, config?.signal, { ...view, totals });
+      return JSON.stringify({ ...view, rows, totals });
     },
     {
       name: "spending_by_category",
-      description: "Total money out per category between two dates (`to` exclusive), biggest first.",
+      description: "Total money out per category between two dates (`to` exclusive), biggest first, with money in and out over the same dates.",
       schema: z.object({ from: day, to: day, ...save }),
     },
   );
@@ -193,6 +195,23 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
       name: "monthly_cash_flow",
       description: "Money in and money out per month, for the `months` months ending with `month` (default: this month).",
       schema: z.object({ month: monthKey.optional(), months: z.number().int().min(1).max(24).optional(), ...save }),
+    },
+  );
+
+  const categoryTrend = tool(
+    async (a) => {
+      const month = a.month && isMonthKey(a.month) ? monthOf(a.month) : currentMonth();
+      const trend = await getCategoryTrend(userId, month, a.months ?? 6);
+      const view = keep("category_trend", trend);
+      return JSON.stringify({ ...view, ...trend });
+    },
+    {
+      name: "category_trend",
+      description:
+        "Spending per category month by month, for the `months` months ending with `month` (default: this month, which may still be running). " +
+        "Each category has its total, monthly average, this month, last month, the change between them (a ratio: 0.25 is 25% more) and byMonth for a sparkline. " +
+        "Use it to compare categories over time or to report how spending is moving.",
+      schema: z.object({ month: monthKey.optional(), months: z.number().int().min(2).max(12).optional() }),
     },
   );
 
@@ -218,7 +237,7 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
     },
   );
 
-  const reads = [listAccounts, listCategories, searchTransactions, spendingByCategory, cashFlow, budgetStatus];
+  const reads = [listAccounts, listCategories, searchTransactions, spendingByCategory, cashFlow, categoryTrend, budgetStatus];
   const tools = [...reads, ...(changes ? changeTools(userId, changes) : []), ...(views ? [viewTool(views)] : [])];
   if (!box) return tools;
 

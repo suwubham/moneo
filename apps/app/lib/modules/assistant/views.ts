@@ -118,7 +118,7 @@ export function frameKind(id: string, parent: string): FrameKind {
   if (parent === "Grid") return "stat";
   if (/title|head/i.test(id)) return "title";
   if (/note|caption|source/i.test(id)) return "note";
-  if (/chart|flow|trend|month|column|over_time/i.test(id)) return "chart";
+  if (/chart|flow|trend|month|column|over_time|donut|pie|share|sankey|where/i.test(id)) return "chart";
   if (/stat|figure|total|kpi/i.test(id)) return "stat";
   return "list";
 }
@@ -229,9 +229,16 @@ How to write it:
 - For a list, use BarList, Columns, Meters, Table or Transactions bound to the list. Do not build rows with _template.
 
 What to show:
-- Use the component built for the question: a ranked breakdown (categories, merchants, accounts) is a BarList, money month by month is Columns, budgets are Meters, particular transactions are Transactions, a few headline figures are a Grid of Stats.
-- A simple answer gets one Stat or one list. A bigger question gets a Title, a Grid of two or three Stats, and one chart or list. Never more than eight parts.
-- Show each fact once: one chart or list per question, never a chart and a table of the same rows, never a Stat that repeats a bar.
+- Use the component built for the question:
+  - headline figures: a Grid of two to four Stats. Give a Stat a spark (its history, from monthly_cash_flow or a category's byMonth) when the trend matters.
+  - share of a whole (what spending is made of): Donut, at most six slices.
+  - a ranked list longer than six, or a single month's categories: BarList.
+  - where money in went: Flow, from money in (total bound to moneyIn) into the categories; what is not spent shows as left over.
+  - money in against money out by month: Columns. One or more figures over many months, or a running balance: Trend (area for a single line).
+  - comparing categories across months (category_trend): Table with columns like category (text), this month (bar), last month (money), change (delta) and the last months (spark), with total for money columns.
+  - budgets: Meters. Particular transactions: Transactions.
+- A simple answer gets one Stat or one list. A report (how did the month go, a breakdown, a comparison) gets a Title, a Grid of Stats, and one or two charts or a table that each show something different. Never more than eight parts.
+- Show each fact once: never a chart and a table of the same rows, never a Donut and a BarList of the same categories, never a Stat that repeats a bar.
 - Columns needs at least three points; with fewer, use Stats.
 - You only see two sample rows of each list, so never claim a figure, a trend or a winner in a title or note. Titles name what is shown ("October spending by category"); notes give context you know, like the period or where the figures come from.
 - Labels are lower case. Amounts are signed in the data (negative is money out); format money shows them without a sign, which is right for spending. Use signed only for a net figure.

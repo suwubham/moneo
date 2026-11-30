@@ -7,6 +7,7 @@ function views() {
 
 Show it, as well as say it:
 - Whenever your answer has figures from their data (a total, a comparison, a breakdown, a trend, a list of transactions, a budget check), also call show_view once, after the data tools. Do this even for a simple question; a single total gets a small card.
+- For a report on how spending is moving (this month against last, which categories grew), call category_trend too: its months and sparklines make the view a real report.
 - Every data tool result has a view_data key. Pass the keys the view needs and a short brief of what to show. The view binds to that data itself, so it needs no numbers from you.
 - A view can only show what a tool returned. If the figure you want is not in any tool result (an average, a total per weekday), work it out with make_files into out/view.json first, when you have it.
 - Skip the view when there are no figures (a greeting, a question about how the app works, no matching data), and when you suggested changes: the card under your reply already shows them.

@@ -4,10 +4,62 @@ import { toNumber } from "@/lib/core/money";
 import { getDb } from "@/lib/db";
 import { balanceSplit } from "@/lib/modules/accounts/constants";
 import { getAccounts } from "@/lib/modules/accounts/service";
-import { balancesBefore, dailyNet, dailySpend, monthlyFlow, spendingByCategory } from "./repository";
+import { balancesBefore, dailyNet, dailySpend, flowTotals, monthlyFlow, monthlySpendByCategory, spendingByCategory } from "./repository";
 
 export function getSpendingByCategory(userId: string, range: { start: string; end: string }, limit?: number) {
   return spendingByCategory(getDb(), userId, range, limit);
+}
+
+export function getFlowTotals(userId: string, range: { start: string; end: string }) {
+  return flowTotals(getDb(), userId, range);
+}
+
+// Amounts arrive as numeric(14,2) strings, so whole cents add up exactly.
+const cents = (v: string) => Math.round(Number(v) * 100);
+const fromCents = (c: number) => (c / 100).toFixed(2);
+
+// Each category's spending month by month, biggest over the whole span first, the tail summed as "Other".
+// The last month may still be running; `change` compares it with the month before, as a ratio (0.25 is 25% more).
+export async function getCategoryTrend(userId: string, month: Month, months = 6, top = 8) {
+  const first = shiftMonth(month.key, -(months - 1));
+  const keys = Array.from({ length: months }, (_, i) => shiftMonth(first.key, i).key);
+  const rows = await monthlySpendByCategory(getDb(), userId, { start: first.start, end: month.end });
+  const byCategory = new Map<string, { name: string; byMonth: number[] }>();
+  for (const r of rows) {
+    const id = r.categoryId ?? "none";
+    const entry = byCategory.get(id) ?? { name: r.name, byMonth: keys.map(() => 0) };
+    const i = keys.indexOf(r.month);
+    if (i >= 0) entry.byMonth[i] += cents(r.spent);
+    byCategory.set(id, entry);
+  }
+  const ranked = [...byCategory.values()]
+    .map((c) => ({ ...c, total: c.byMonth.reduce((a, b) => a + b, 0) }))
+    .sort((a, b) => b.total - a.total);
+  const tail = ranked.slice(top - 1);
+  const shown =
+    ranked.length > top
+      ? [
+          ...ranked.slice(0, top - 1),
+          { name: "Other", byMonth: keys.map((_, i) => tail.reduce((a, c) => a + c.byMonth[i], 0)), total: tail.reduce((a, c) => a + c.total, 0) },
+        ]
+      : ranked;
+  return {
+    months: keys,
+    categories: shown.map((c) => {
+      const now = c.byMonth[months - 1];
+      const before = months > 1 ? c.byMonth[months - 2] : 0;
+      return {
+        name: c.name,
+        total: fromCents(c.total),
+        average: fromCents(Math.round(c.total / months)),
+        thisMonth: fromCents(now),
+        lastMonth: fromCents(before),
+        change: before ? Math.round(((now - before) / before) * 1000) / 1000 : null,
+        // For sparklines, oldest first.
+        byMonth: c.byMonth.map((x) => x / 100),
+      };
+    }),
+  };
 }
 
 export async function getMonthlyFlow(userId: string, month: Month, months = 6) {

@@ -11,6 +11,7 @@ import { formatMoney, toNumber } from "@/lib/core/money";
 import {
   CHANGES_CATALOG,
   type ChangesData,
+  type ColumnFormat,
   type Format,
   type FrameKind,
   VIEW_CATALOG,
@@ -18,7 +19,7 @@ import {
   frameApi,
   viewApis,
 } from "@/lib/modules/assistant/ui/catalog";
-import { ViewColumns, type ViewSeries } from "../../_components/charts";
+import { CATEGORY_COLOURS, Spark, ViewColumns, ViewDonut, ViewFlow, type ViewSeries, ViewTrend } from "../../_components/charts";
 import { ChangeCard } from "./change-card";
 
 export const ViewEnv = createContext({ currency: "USD", today: "" });
@@ -65,6 +66,27 @@ function topRows(rows: Row[], label: string, value: string, max: number, format?
   const cents = rows.slice(max - 1).reduce((n, r) => n + Math.round(toNumber(r[value] as string) * 100), 0);
   return [...rows.slice(0, max - 1), { [label]: "Other", [value]: (cents / 100).toFixed(2) }];
 }
+
+// Rolls a ranked list into at most `max` parts, the rest summed (in whole cents) into one "Other".
+function rollUp(rows: Row[], label: string, value: string, max: number) {
+  const parts = rows.map((r) => ({ label: String(r[label] ?? ""), value: Math.abs(toNumber(r[value] as string)) })).filter((p) => p.value > 0);
+  if (parts.length <= max) return parts;
+  const rest = parts.slice(max - 1).reduce((n, p) => n + Math.round(p.value * 100), 0);
+  return [...parts.slice(0, max - 1), { label: "Other", value: rest / 100 }];
+}
+
+// Month keys read the way the overview writes them: "jun", not "2026-06".
+const axisLabel = (v: unknown) => (isMonthKey(v) ? monthLabel(v as string).slice(0, 3).toLowerCase() : String(v ?? ""));
+
+// A history line takes the colour of what it tracks.
+function sparkColour(field?: string) {
+  if (field && /out|spent|spend|expense/i.test(field)) return "var(--chart-out)";
+  if (field && /(^|_)in$|income|received|moneyIn/i.test(field)) return "var(--chart-in)";
+  return "var(--steel)";
+}
+
+const numbersOf = (v: unknown, field?: string) =>
+  Array.isArray(v) ? v.map((x) => Math.abs(toNumber((field && x && typeof x === "object" ? (x as Row)[field] : x) as string))) : [];
 
 const toneFill = { in: "bg-chart-in", out: "bg-chart-out", neutral: "bg-steel" } as const;
 type Tone = keyof typeof toneFill;
@@ -164,17 +186,22 @@ function Stat({
   format?: Format;
   note?: string;
   trend?: "good" | "watch";
+  spark?: unknown;
+  sparkField?: string;
 }>) {
   const { currency } = useContext(ViewEnv);
+  const history = numbersOf(props.spark, props.sparkField);
   return (
-    <div className="fill-in h-full rounded-[1.1rem] bg-night-2 p-4">
+    <div className="fill-in flex h-full flex-col rounded-[1.1rem] bg-night-2 p-4">
       <p className="label">{props.label}</p>
-      <p className="mt-1 text-[1.9rem] leading-tight font-semibold tabular-nums">
+      {/* Scales down in a narrow card rather than breaking a figure over two lines. */}
+      <p className="mt-1 text-[clamp(1.3rem,4.8vw,1.9rem)] leading-tight font-semibold whitespace-nowrap tabular-nums">
         <PopNumber text={show(props.value, props.format, currency)} />
       </p>
       {props.note && (
         <p className={`mt-1 text-[.88rem] ${props.trend === "good" ? "text-good" : props.trend === "watch" ? "text-amber" : "text-ink-soft"}`}>{props.note}</p>
       )}
+      {history.length > 1 && <Spark values={history} color={sparkColour(props.sparkField)} className="mt-auto h-9 w-full pt-2" />}
     </div>
   );
 }
@@ -293,22 +320,65 @@ function Meters({
   );
 }
 
+const isMoney = (f: ColumnFormat) => f === "money" || f === "signed" || f === "bar";
+const isFigure = (f: ColumnFormat) => f !== "text";
+
+// A change as a ratio (0.12 is 12% more), signed, coloured by whether that way is welcome.
+function Delta({ value, good = "down" }: { value: unknown; good?: "up" | "down" }) {
+  if (value == null || value === "") return <span className="text-ink-soft">—</span>;
+  const n = toNumber(value as string);
+  const pct = Math.round(n * 1000) / 10;
+  if (pct === 0) return <span className="text-ink-soft">0%</span>;
+  const welcome = (pct > 0) === (good === "up");
+  return (
+    <span className={welcome ? "text-good" : "text-amber"}>
+      {pct > 0 ? "+" : "−"}
+      {Math.abs(pct).toFixed(Math.abs(pct) < 10 ? 1 : 0).replace(/\.0$/, "")}%
+    </span>
+  );
+}
+
+// A report table: up to five columns of real figures, with changes, inline bars, sparklines and a total row.
 function Table({
   props,
 }: ViewProps<{
   rows?: unknown;
-  columns: { field: string; title: string; format?: Format }[];
+  columns: { field: string; title: string; format?: ColumnFormat; good?: "up" | "down" }[];
+  total?: boolean;
   max?: number;
 }>) {
   const { currency } = useContext(ViewEnv);
   const rows = rowsOf(props.rows).slice(0, props.max ?? MAX);
+  const top = (field: string) => Math.max(1e-9, ...rows.map((r) => Math.abs(toNumber(r[field] as string))));
+  const sum = (field: string) => rows.reduce((n, r) => n + Math.round(toNumber(r[field] as string) * 100), 0) / 100;
+  // A phone fits about three columns of figures. Past that, sparklines and plain money columns wait for a wider
+  // screen; the name, the bar column and the change stay.
+  const crowded = props.columns.filter((c) => c.format !== "spark").length > 3;
+  const phoneHidden = (f: ColumnFormat) => (f === "spark" || (crowded && (f === "money" || f === "signed")) ? "hidden sm:table-cell" : "");
+  const cell = (r: Row, c: (typeof props.columns)[number]) => {
+    const f = c.format ?? "text";
+    if (f === "delta") return <Delta value={r[c.field]} good={c.good} />;
+    if (f === "spark") return <Spark values={numbersOf(r[c.field])} color="var(--chart-out)" className="ml-auto h-7 w-24" />;
+    if (f === "bar") {
+      const v = Math.abs(toNumber(r[c.field] as string));
+      return (
+        <span className="flex flex-col items-end gap-1">
+          {show(r[c.field], "money", currency)}
+          <span className="block h-1 w-20 overflow-hidden rounded-full bg-night">
+            <span className="grow-x block h-full origin-left rounded-full bg-chart-out" style={{ transform: `scaleX(${v / top(c.field)})` }} />
+          </span>
+        </span>
+      );
+    }
+    return show(r[c.field], f, currency);
+  };
   return (
-    <div className="fill-in overflow-hidden rounded-[1.1rem] bg-night-2">
-      <table className="w-full text-left text-[.92rem]">
+    <div className="fill-in overflow-x-auto rounded-[1.1rem] bg-night-2">
+      <table className="w-full text-left text-[.86rem] sm:min-w-[28rem] sm:text-[.92rem]">
         <thead>
           <tr>
             {props.columns.map((c, i) => (
-              <th key={i} className={`label px-4 pt-3 pb-1.5 font-normal ${c.format && c.format !== "text" ? "text-right" : ""}`}>
+              <th key={i} className={`label px-2.5 pt-3 pb-1.5 font-normal whitespace-nowrap first:pl-4 last:pr-4 sm:px-4 ${isFigure(c.format ?? "text") ? "text-right" : ""} ${phoneHidden(c.format ?? "text")}`}>
                 {c.title}
               </th>
             ))}
@@ -320,15 +390,78 @@ function Table({
               {props.columns.map((c, j) => {
                 const f = c.format ?? "text";
                 return (
-                  <td key={j} className={`px-4 py-2 ${f !== "text" ? "text-right font-semibold tabular-nums" : ""}`}>
-                    {show(r[c.field], f, currency)}
+                  <td key={j} className={`px-2.5 py-2 first:pl-4 last:pr-4 sm:px-4 ${isFigure(f) ? "text-right font-semibold whitespace-nowrap tabular-nums" : "max-w-28 truncate sm:max-w-48"} ${phoneHidden(f)}`}>
+                    {cell(r, c)}
                   </td>
                 );
               })}
             </tr>
           ))}
         </tbody>
+        {props.total && rows.length > 1 && (
+          <tfoot>
+            <tr className="border-t-2 border-line">
+              {props.columns.map((c, j) => {
+                const f = c.format ?? "text";
+                return (
+                  <td key={j} className={`px-2.5 pt-2 pb-3 first:pl-4 last:pr-4 sm:px-4 ${isFigure(f) ? "text-right font-semibold tabular-nums" : "label"} ${phoneHidden(f)}`}>
+                    {isMoney(f) ? show(sum(c.field), f === "bar" ? "money" : f, currency) : j === 0 ? "total" : ""}
+                  </td>
+                );
+              })}
+            </tr>
+          </tfoot>
+        )}
       </table>
+    </div>
+  );
+}
+
+function Trend({
+  props,
+}: ViewProps<{
+  rows?: unknown;
+  label: string;
+  series: { field: string; name: string; tone: keyof typeof seriesColour }[];
+  area?: boolean;
+  format?: Format;
+}>) {
+  const { currency } = useContext(ViewEnv);
+  const series: ViewSeries[] = props.series.map((s) => ({ key: s.field, label: s.name, color: seriesColour[s.tone] }));
+  const signed = props.format === "signed";
+  const data = rowsOf(props.rows)
+    .slice(-36)
+    .map((r) => ({
+      label: axisLabel(r[props.label]),
+      ...Object.fromEntries(series.map((s) => [s.key, signed ? toNumber(r[s.key] as string) : Math.abs(toNumber(r[s.key] as string))])),
+    }));
+  return (
+    <div className="fill-in rounded-[1.1rem] bg-night-2 p-4">
+      <ViewTrend data={data} series={series} area={props.area} fmt={(v) => show(v, props.format, currency)} caption={series.map((s) => s.label).join(" and ")} />
+    </div>
+  );
+}
+
+function Donut({ props }: ViewProps<{ rows?: unknown; label: string; value: string; centre?: string; max?: number; format?: Format }>) {
+  const { currency } = useContext(ViewEnv);
+  const slices = rollUp(rowsOf(props.rows), props.label, props.value, props.max ?? 6);
+  return (
+    <div className="fill-in rounded-[1.1rem] bg-night-2 p-4">
+      <ViewDonut slices={slices} centre={props.centre} fmt={(v) => show(v, props.format === "signed" ? "money" : props.format, currency)} />
+    </div>
+  );
+}
+
+function Flow({ props }: ViewProps<{ from: string; total?: unknown; rows?: unknown; label: string; value: string; max?: number }>) {
+  const { currency } = useContext(ViewEnv);
+  const spent = rollUp(rowsOf(props.rows), props.label, props.value, props.max ?? 7);
+  const parts = spent.map((p, i) => ({ ...p, color: p.label === "Other" ? "var(--ash)" : CATEGORY_COLOURS[i % CATEGORY_COLOURS.length] }));
+  // What came in but was not spent, in whole cents.
+  const left = (Math.round(Math.abs(toNumber(props.total as string)) * 100) - spent.reduce((n, p) => n + Math.round(p.value * 100), 0)) / 100;
+  if (props.total != null && left > 0) parts.push({ label: "left over", value: left, color: "var(--good)" });
+  return (
+    <div className="fill-in rounded-[1.1rem] bg-night-2 p-4">
+      <ViewFlow from={props.from} parts={parts} fmt={(v) => show(v, "money", currency)} />
     </div>
   );
 }
@@ -399,6 +532,9 @@ const viewImpls: Record<(typeof viewApis)[number]["name"] | typeof frameApi.name
   Columns,
   Meters,
   Table,
+  Trend,
+  Donut,
+  Flow,
   Transactions,
 };
 

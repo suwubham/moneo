@@ -13,6 +13,8 @@ export type UiMessage = { version: "1.0" } & Record<string, unknown>;
 
 export const formats = ["money", "signed", "count", "percent", "text"] as const;
 export type Format = (typeof formats)[number];
+export const columnFormats = [...formats, "delta", "bar", "spark"] as const;
+export type ColumnFormat = (typeof columnFormats)[number];
 
 const format = z
   .enum(formats)
@@ -70,6 +72,8 @@ export const viewApis = [
         format,
         note: DynamicStringSchema.optional().describe("One line of context under the figure."),
         trend: z.enum(["good", "watch"]).optional().describe("Colours the note: good for a welcome change, watch for one to keep an eye on."),
+        spark: DynamicValueSchema.optional().describe("A small line of this figure's history under it: bind to a list over time, oldest first (like $/data/monthly_cash_flow_1), or to a list of numbers."),
+        sparkField: field("of each spark row to draw, like moneyOut; leave out when spark is a list of numbers").optional(),
       })
       .strict(),
   },
@@ -132,13 +136,69 @@ export const viewApis = [
               .object({
                 field: field("for this column"),
                 title: z.string().max(30),
-                format,
+                format: z
+                  .enum(columnFormats)
+                  .optional()
+                  .describe(
+                    "money, signed, count, percent, text (as for other figures); delta: a ratio of change shown as +12% or -8%, coloured; bar: money with a small bar against the column's largest; spark: a list of numbers drawn as a small line.",
+                  ),
+                good: z.enum(["up", "down"]).optional().describe("For delta: which way is welcome. Spending going down is good (the default); income going up is good."),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(5),
+        total: z.boolean().optional().describe("Add a total row summing the money columns."),
+        max,
+      })
+      .strict(),
+  },
+  {
+    name: "Trend",
+    schema: z
+      .object({
+        rows: DynamicValueSchema.describe("Bind to a list over time, oldest first, like $/data/monthly_cash_flow_1."),
+        label: field("for the label along the bottom, like month"),
+        series: z
+          .array(
+            z
+              .object({
+                field: field("for this line"),
+                name: z.string().max(30).describe("Lower-case legend name."),
+                tone: z.enum(["in", "out", "neutral"]).describe("in for money in, out for money out or spending, neutral otherwise."),
               })
               .strict(),
           )
           .min(1)
           .max(3),
-        max,
+        area: z.boolean().optional().describe("Fill under a single line, for a running total or a balance."),
+        format,
+      })
+      .strict(),
+  },
+  {
+    name: "Donut",
+    schema: z
+      .object({
+        rows: DynamicValueSchema.describe("Bind to a list of parts of one whole, like $/data/spending_by_category_1/categories."),
+        label: field("to name each slice by"),
+        value: field("that sets each slice's size"),
+        centre: z.string().max(24).optional().describe("Lower-case caption under the total in the middle, like 'spent in october'."),
+        max: z.number().int().min(2).max(8).optional().describe("Most slices; the rest are summed into Other. Default 6."),
+        format,
+      })
+      .strict(),
+  },
+  {
+    name: "Flow",
+    schema: z
+      .object({
+        from: z.string().max(24).describe("Lower-case name of where the money comes from, like 'money in'."),
+        rows: DynamicValueSchema.describe("Bind to the list it splits into, like $/data/spending_by_category_1/categories."),
+        label: field("to name each part by"),
+        value: field("for each part's amount"),
+        total: DynamicValueSchema.optional().describe("Bind to the money in for the same dates, like $/data/spending_by_category_1/moneyIn. What is not spent shows as 'left over'."),
+        max: z.number().int().min(2).max(10).optional().describe("Most parts; the rest are summed into Other. Default 7."),
       })
       .strict(),
   },

@@ -12,8 +12,11 @@ import {
   ComposedChart,
   Line,
   LineChart,
+  Pie,
+  PieChart,
   ReferenceLine,
   ResponsiveContainer,
+  Sankey,
   Tooltip,
   XAxis,
   YAxis,
@@ -428,6 +431,190 @@ export function ViewColumns({
         </ResponsiveContainer>
       </div>
       <TableTwin caption={caption} head={["", ...series.map((s) => s.label)]} rows={data.map((d) => [d.label, ...series.map((s) => fmt(Number(d[s.key])))])} />
+    </div>
+  );
+}
+
+
+// The app's category colours, in the order assistant views hand them out.
+export const CATEGORY_COLOURS = [
+  "var(--cat-blue)",
+  "var(--cat-orange)",
+  "var(--cat-green)",
+  "var(--cat-yellow)",
+  "var(--cat-magenta)",
+  "var(--cat-aqua)",
+  "var(--cat-violet)",
+  "var(--cat-red)",
+];
+
+// A tiny line of a figure's history, oldest first. Stretches to its box, so it suits a card or a table cell.
+export function Spark({ values, color, className = "h-8 w-full" }: { values: number[]; color: string; className?: string }) {
+  if (values.length < 2) return null;
+  const w = 100;
+  const h = 30;
+  const min = Math.min(...values);
+  const span = Math.max(...values) - min || 1;
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - 2 - ((v - min) / span) * (h - 4)] as const);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`).join("");
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={className} aria-hidden>
+      <path d={`${line}L${w},${h}L0,${h}Z`} fill={color} fillOpacity={0.12} stroke="none" />
+      <path d={line} fill="none" stroke={color} strokeWidth={1.75} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// Lines over time for an assistant view: up to three series from the person's own data, oldest first.
+export function ViewTrend({
+  data,
+  series,
+  fmt,
+  caption,
+  area = false,
+}: {
+  data: ({ label: string } & Record<string, string | number>)[];
+  series: Series[];
+  fmt: (v: number) => string;
+  caption: string;
+  area?: boolean;
+}) {
+  const tip = (p: { active?: boolean; payload?: TipProps["payload"]; label?: unknown }) => (
+    <Tip active={p.active} payload={p.payload} label={p.label} currency="" series={series} fmt={fmt} />
+  );
+  const filled = area && series.length === 1;
+  return (
+    <div className="flex flex-col gap-3">
+      {series.length > 1 && <Legend series={series} line />}
+      <div className="chart h-52 sm:h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          {filled ? (
+            <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="view-trend" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={series[0].color} stopOpacity={0.22} />
+                  <stop offset="100%" stopColor={series[0].color} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              {grid}
+              <XAxis dataKey="label" {...axis} interval="preserveStartEnd" minTickGap={24} />
+              <YAxis {...axis} width={Y_AXIS} tickFormatter={(v: number) => compact.format(v)} domain={["auto", "auto"]} />
+              <Tooltip cursor={{ stroke: "var(--ash)", strokeWidth: 1 }} content={tip} />
+              <Area dataKey={series[0].key} stroke={series[0].color} strokeWidth={2} fill="url(#view-trend)" activeDot={{ r: 4, stroke: "var(--night-2)", strokeWidth: 2 }} animationDuration={800} />
+            </AreaChart>
+          ) : (
+            <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+              {grid}
+              <XAxis dataKey="label" {...axis} interval="preserveStartEnd" minTickGap={24} />
+              <YAxis {...axis} width={Y_AXIS} tickFormatter={(v: number) => compact.format(v)} />
+              <Tooltip cursor={{ stroke: "var(--ash)", strokeWidth: 1 }} content={tip} />
+              {series.map((s) => (
+                <Line key={s.key} dataKey={s.key} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: "var(--night-2)", strokeWidth: 2 }} animationDuration={800} />
+              ))}
+            </LineChart>
+          )}
+        </ResponsiveContainer>
+      </div>
+      <TableTwin caption={caption} head={["", ...series.map((s) => s.label)]} rows={data.map((d) => [d.label, ...series.map((s) => fmt(Number(d[s.key])))])} />
+    </div>
+  );
+}
+
+export type Slice = { label: string; value: number };
+
+// Parts of one whole as a ring, the total in the middle and each part listed beside it with its share.
+export function ViewDonut({ slices, fmt, centre }: { slices: Slice[]; fmt: (v: number) => string; centre?: string }) {
+  const total = slices.reduce((a, s) => a + s.value, 0);
+  const share = (v: number) => (total ? `${((v / total) * 100).toFixed(v / total < 0.1 ? 1 : 0)}%` : "");
+  return (
+    <div className="grid items-center gap-5 sm:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="relative mx-auto aspect-square w-full max-w-52">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart accessibilityLayer={false}>
+            <Pie data={slices} dataKey="value" nameKey="label" innerRadius="66%" outerRadius="100%" paddingAngle={1.5} cornerRadius={4} stroke="none" startAngle={90} endAngle={-270} animationDuration={800}>
+              {slices.map((s, i) => (
+                <Cell key={s.label} fill={CATEGORY_COLOURS[i % CATEGORY_COLOURS.length]} />
+              ))}
+            </Pie>
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
+          <span className="text-[1.25rem] leading-tight font-semibold tabular-nums">{fmt(total)}</span>
+          {centre && <span className="label mx-auto mt-0.5 max-w-[7.5rem] leading-tight">{centre}</span>}
+        </div>
+      </div>
+      <ul className="flex min-w-0 flex-col gap-2">
+        {slices.map((s, i) => (
+          <li key={s.label} className="flex items-baseline gap-2.5 text-[.95rem]">
+            <span aria-hidden className="size-2.5 shrink-0 translate-y-[-1px] rounded-[3px]" style={{ background: CATEGORY_COLOURS[i % CATEGORY_COLOURS.length] }} />
+            <span className="min-w-0 flex-1 truncate">{s.label}</span>
+            <span className="label shrink-0">{share(s.value)}</span>
+            <span className="w-28 shrink-0 text-right font-semibold tabular-nums">{fmt(s.value)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// Where money went: one source split into parts, each band as wide as its amount. Labels sit right of the parts.
+export function ViewFlow({ from, parts, fmt }: { from: string; parts: (Slice & { color: string })[]; fmt: (v: number) => string }) {
+  const total = parts.reduce((a, p) => a + p.value, 0);
+  const data = {
+    nodes: [{ name: from }, ...parts.map((p) => ({ name: p.label }))],
+    links: parts.map((p, i) => ({ source: 0, target: i + 1, value: p.value })),
+  };
+  const height = Math.max(200, parts.length * 38);
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className="label">{from}</span>
+        <span className="text-[1.25rem] font-semibold tabular-nums">{fmt(total)}</span>
+      </p>
+      <div className="chart" style={{ height }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <Sankey
+            data={data}
+            nodeWidth={10}
+            nodePadding={20}
+            iterations={0}
+            sort={false}
+            margin={{ top: 4, right: 170, bottom: 4, left: 0 }}
+            link={(l) => {
+              const color = parts[l.index]?.color ?? "var(--ash)";
+              return (
+                <path
+                  d={`M${l.sourceX},${l.sourceY}C${l.sourceControlX},${l.sourceY} ${l.targetControlX},${l.targetY} ${l.targetX},${l.targetY}`}
+                  fill="none"
+                  stroke={color}
+                  strokeOpacity={0.38}
+                  strokeWidth={Math.max(1, l.linkWidth)}
+                />
+              );
+            }}
+            node={(n) => {
+              const part = n.index > 0 ? parts[n.index - 1] : undefined;
+              return (
+                <g>
+                  <rect x={n.x} y={n.y} width={n.width} height={Math.max(2, n.height)} rx={3} fill={part?.color ?? "var(--chart-in)"} />
+                  {/* One line per part, so even a thin band's label keeps clear of its neighbours. */}
+                  {part && (
+                    <text x={n.x + n.width + 8} y={n.y + n.height / 2} fontSize={13} fill="var(--ink)" dominantBaseline="central">
+                      {part.label}
+                      <tspan dx={6} fontSize={11} fill="var(--ink-soft)" fontFamily="var(--font-jetbrains), monospace">
+                        {fmt(part.value)}
+                      </tspan>
+                    </text>
+                  )}
+                </g>
+              );
+            }}
+          >
+            <Tooltip content={() => null} />
+          </Sankey>
+        </ResponsiveContainer>
+      </div>
+      <TableTwin caption={`Where ${from} went`} head={["", "amount"]} rows={parts.map((p) => [p.label, fmt(p.value)])} />
     </div>
   );
 }

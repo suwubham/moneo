@@ -18,16 +18,20 @@ function compile(express: string) {
 
 test("every view component compiles from Express and binds to the data", () => {
   const sent = compile(`surface("v")
-root = Stack([title, figures, bars, flow, meters, table, txs, note])
+root = Stack([title, figures, bars, flow, meters, table, txs, note, trend, donut, sankey, report])
 title = Title("October spending", accent="spending")
 figures = Grid([spent])
-spent = Stat("spent in october", $/data/search_transactions_1/totals/moneyOut, format="money", note="a little less than september", trend="good")
+spent = Stat("spent in october", $/data/search_transactions_1/totals/moneyOut, format="money", note="a little less than september", trend="good", spark=$/data/monthly_cash_flow_1, sparkField="moneyOut")
 bars = BarList($/data/spending_by_category_1, "name", "spent", hint="count")
 flow = Columns($/data/monthly_cash_flow_1, "month", [{field: "moneyIn", name: "in", tone: "in"}, {field: "moneyOut", name: "out", tone: "out"}])
 meters = Meters($/data/budget_status_1, "budget", "spent", "limit")
 table = Table($/data/spending_by_category_1, [{field: "name", title: "category"}, {field: "spent", title: "spent", format: "money"}])
 txs = Transactions($/data/search_transactions_1/transactions, max=5)
-note = Note("from your own transactions", tone="label")`);
+note = Note("from your own transactions", tone="label")
+trend = Trend($/data/monthly_cash_flow_1, "month", [{field: "moneyOut", name: "spent", tone: "out"}], area=true)
+donut = Donut($/data/spending_by_category_1/categories, "name", "spent", centre="spent in october")
+sankey = Flow("money in", $/data/spending_by_category_1/categories, "name", "spent", total=$/data/spending_by_category_1/moneyIn)
+report = Table($/data/category_trend_1/categories, [{field: "name", title: "category"}, {field: "thisMonth", title: "this month", format: "bar"}, {field: "lastMonth", title: "last month", format: "money"}, {field: "change", title: "change", format: "delta"}, {field: "byMonth", title: "6 months", format: "spark"}], total=true)`);
   const create = sent.find((m) => m.createSurface) as { createSurface: { components: { component: string }[] } } | undefined;
   assert.ok(create, "a surface is created");
   const names = sent.flatMap((m) => ((m.createSurface ?? m.updateComponents) as { components?: { component: string }[] })?.components ?? []).map((c) => c.component);

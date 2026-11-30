@@ -100,3 +100,39 @@ export function balancesBefore(c: Conn, userId: string, from: string) {
     .where(eq(accounts.userId, userId))
     .groupBy(accounts.id);
 }
+
+// Money in and out over a range, counted the way monthlyFlow counts it (transfers left out of budgets are not).
+export async function flowTotals(c: Conn, userId: string, r: Range) {
+  const [row] = await c
+    .select({
+      moneyIn: sql<string>`coalesce(sum(${transactions.amount}) filter (where ${transactions.amount} > 0), 0)::numeric(14,2)`,
+      moneyOut: sql<string>`coalesce(-sum(${transactions.amount}) filter (where ${transactions.amount} < 0), 0)::numeric(14,2)`,
+    })
+    .from(transactions)
+    .where(and(eq(transactions.userId, userId), gte(transactions.occurredOn, r.start), lt(transactions.occurredOn, r.end), not(transactions.excludeFromBudgets)));
+  return row ?? { moneyIn: "0.00", moneyOut: "0.00" };
+}
+
+// Spending per category per month: the rows behind each category's trend.
+export function monthlySpendByCategory(c: Conn, userId: string, r: Range) {
+  const month = sql<string>`to_char(${transactions.occurredOn}, 'YYYY-MM')`;
+  return c
+    .select({
+      categoryId: transactions.categoryId,
+      name: sql<string>`coalesce(${categories.name}, 'Uncategorised')`,
+      month,
+      spent: sql<string>`(-sum(${transactions.amount}))::numeric(14,2)`,
+    })
+    .from(transactions)
+    .leftJoin(categories, eq(categories.id, transactions.categoryId))
+    .where(
+      and(
+        eq(transactions.userId, userId),
+        gte(transactions.occurredOn, r.start),
+        lt(transactions.occurredOn, r.end),
+        lt(transactions.amount, "0"),
+        not(transactions.excludeFromBudgets),
+      ),
+    )
+    .groupBy(transactions.categoryId, categories.name, month);
+}

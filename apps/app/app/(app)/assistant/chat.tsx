@@ -59,6 +59,7 @@ const toolWords: Record<string, string> = {
   search_transactions: "searched transactions",
   spending_by_category: "added up categories",
   monthly_cash_flow: "looked at cash flow",
+  category_trend: "compared months",
   budget_status: "checked budgets",
   make_files: "worked it out",
   show_view: "drew a view",
