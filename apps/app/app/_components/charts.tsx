@@ -409,7 +409,7 @@ export function ViewColumns({
   return (
     <div className="flex flex-col gap-3">
       {series.length > 1 && <Legend series={series} />}
-      <div className="chart h-44">
+      <div className="chart h-52 sm:h-64">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} barGap={2} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
             {grid}
@@ -422,7 +422,7 @@ export function ViewColumns({
               content={(p) => <Tip active={p.active} payload={p.payload} label={p.label} currency="" series={series} fmt={fmt} />}
             />
             {series.map((s) => (
-              <Bar key={s.key} dataKey={s.key} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={22} animationDuration={600} animationEasing="ease-out" />
+              <Bar key={s.key} dataKey={s.key} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={36} animationDuration={700} animationEasing="ease-out" />
             ))}
           </BarChart>
         </ResponsiveContainer>

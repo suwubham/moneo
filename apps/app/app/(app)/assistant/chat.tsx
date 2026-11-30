@@ -271,21 +271,25 @@ export function Chat({
                       )}
                     </div>
                   ) : (
-                    <div className="max-w-[68ch]">
-                      {m.tools.length > 0 && (
-                        <p className="label mb-2 flex flex-wrap gap-x-3">
-                          {m.tools.map((t) => (
-                            <span key={t}>· {toolWords[t] ?? t}</span>
-                          ))}
-                        </p>
-                      )}
-                      <div className={`leading-relaxed ${m.live && !m.content ? "caret" : ""}`}>
-                        <Markdown text={m.content} />
-                        {m.live && m.content && <span className="caret" aria-hidden />}
+                    // Text keeps to a reading width; views use the column's full width, since charts read better with room.
+                    <div>
+                      <div className="max-w-[68ch]">
+                        {m.tools.length > 0 && (
+                          <p className="label mb-2 flex flex-wrap gap-x-3">
+                            {m.tools.map((t) => (
+                              <span key={t}>· {toolWords[t] ?? t}</span>
+                            ))}
+                          </p>
+                        )}
+                        <div className={`leading-relaxed ${m.live && !m.content ? "caret" : ""}`}>
+                          <Markdown text={m.content} />
+                          {m.live && m.content && <span className="caret" aria-hidden />}
+                        </div>
                       </div>
-                      {m.ui && m.ui.length > 0 && <ReplySurfaces messages={m.ui} lost={!m.live && !m.stored} />}
-                      {m.files?.map((f) => <FileCard key={f.id} file={f} />)}
-                      {m.failed && <p className="mt-2 text-[.9rem] text-accent">{m.failed}</p>}
+                      {m.ui && m.ui.length > 0 && <ReplySurfaces messages={m.ui} live={m.live} lost={!m.live && !m.stored} />}
+                      {/* Older replies' HTML views were made for a text-width column. */}
+                      <div className="max-w-[68ch]">{m.files?.map((f) => <FileCard key={f.id} file={f} />)}</div>
+                      {m.failed && <p className="mt-2 max-w-[68ch] text-[.9rem] text-accent">{m.failed}</p>}
                     </div>
                   )}
                 </li>

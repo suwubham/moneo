@@ -81,6 +81,7 @@ export const viewApis = [
         label: field("to name each bar by"),
         value: field("that sets the bar's length"),
         hint: field("shown small under the name, like a count").optional(),
+        tone: z.enum(["in", "out", "neutral"]).optional().describe("Bar colour: out for spending, in for money in, neutral for anything else."),
         format,
         max,
       })
@@ -151,6 +152,21 @@ export const viewApis = [
       .strict(),
   },
 ] as const;
+
+// A stand-in for a part the model has named but not written yet. The server sends it, never the model: it is
+// left out of `viewApis` (so out of the prompt and the server's checks) and only the chat's catalog draws it.
+// The real component later arrives under the same id and takes its place.
+export const FRAME = "Frame";
+export const frameKinds = ["view", "title", "note", "stat", "chart", "list"] as const;
+export type FrameKind = (typeof frameKinds)[number];
+export const frameApi = {
+  name: FRAME,
+  schema: z
+    .object({
+      of: z.enum(frameKinds).optional(),
+    })
+    .strict(),
+} as const;
 
 export const changeApis = [
   {

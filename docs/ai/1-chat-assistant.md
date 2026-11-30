@@ -302,6 +302,36 @@ Each event is sent as one line of JSON. This format is called NDJSON (newline-de
 
 The page reads the response in pieces. A piece can end in the middle of a line, so it keeps the unfinished part in `buf` and only reads whole lines (lines 81–83). Then it acts on each event: `meta` changes the address, `text` grows the bubble, `tool` adds the note, `error` shows the message in red. When the stream ends, `router.refresh()` reloads the chat list in the sidebar.
 
+## How a view builds in steps
+
+Follow one question: "how did my cash flow go these six months?" The assistant has called `monthly_cash_flow` and `spending_by_category`, and now calls `show_view`.
+
+### 1. A frame shows straight away
+
+`apps/app/lib/modules/assistant/views.ts:64`
+
+Before a second, smaller Gemini call (the composer) writes anything, the server opens the view with one pulsing frame and the two tools' data already in it. The composer runs with minimal thinking (line 73), which takes it from about 6 seconds to about 2, and the frame covers that wait.
+
+### 2. The composer writes one line per part
+
+The composer replies in A2UI Express, one line per part, binding figures to the data (`$/data/monthly_cash_flow_1`) and never typing a number. Each finished line compiles into a part as the text streams in.
+
+### 3. Parts it names but has not written become frames
+
+`apps/app/lib/modules/assistant/views.ts:153` (`rewriter`)
+
+`root = Stack([title, flow_chart, by_category])` names three children before they exist. The rewriter sends `root` with a frame for each, sized by a guess from the name (`frameKind`, line 117: `flow_chart` gets a chart-sized frame). When `flow_chart = Columns(...)` arrives, it goes out under the same id, and the chat swaps the frame for the chart. At minimal thinking Gemini often writes children first and the compiler hands everything over at once, so `readingOrder` (line 129) splits each batch into one message per part, parent first.
+
+### 4. The chat paces the parts
+
+`apps/app/app/(app)/assistant/surfaces.tsx:14`
+
+While the reply streams, the chat applies those messages 120 ms apart, so the view fills top-down. Each part fades up into its frame (`fill-in` in `app/globals.css`), and a `Stat`'s figure rises in character by character (`PopNumber`, `views.tsx:98`). A stored reply, or someone who asked for less motion, gets the view whole.
+
+### 5. What is stored
+
+Once the view is done, the server keeps one message holding the finished parts (`views.ts:87`), not the build, so an opened chat draws it once. A view that broke or was stopped is not kept, and the chat hides any frame once a reply stops (`ReplyLive`, `views.tsx:26`). A part named but never written counts as broken (line 84), and the composer gets one retry.
+
 ## Things to know
 
 - **Tool results are not saved.** Only the question and the final answer text are stored. In the next turn, the AI sees the earlier answer as plain text and looks numbers up again if it needs them (`service.ts:86`). That keeps stored chats small and always uses fresh numbers.

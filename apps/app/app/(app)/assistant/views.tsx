@@ -5,14 +5,25 @@
 import { createComponentImplementation } from "@a2ui/react";
 import type { ComponentContext } from "@a2ui/web_core";
 import { Catalog } from "@a2ui/web_core/catalog";
-import { type ReactNode, createContext, useContext } from "react";
+import { type CSSProperties, type ReactNode, createContext, useContext } from "react";
 import { dayLabel, isMonthKey, monthLabel } from "@/lib/core/dates";
 import { formatMoney, toNumber } from "@/lib/core/money";
-import { CHANGES_CATALOG, type ChangesData, type Format, VIEW_CATALOG, changeApis, viewApis } from "@/lib/modules/assistant/ui/catalog";
+import {
+  CHANGES_CATALOG,
+  type ChangesData,
+  type Format,
+  type FrameKind,
+  VIEW_CATALOG,
+  changeApis,
+  frameApi,
+  viewApis,
+} from "@/lib/modules/assistant/ui/catalog";
 import { ViewColumns, type ViewSeries } from "../../_components/charts";
 import { ChangeCard } from "./change-card";
 
 export const ViewEnv = createContext({ currency: "USD", today: "" });
+// Whether this reply is still streaming. Frames show only while it is: once it stops, a part never written leaves no gap.
+export const ReplyLive = createContext(false);
 
 type Row = Record<string, unknown>;
 type ViewProps<P> = {
@@ -22,6 +33,8 @@ type ViewProps<P> = {
 };
 
 const MAX = 8;
+// Columns get crowded past two years of months.
+const MAX_COLUMNS = 24;
 const rowsOf = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((r): r is Row => Boolean(r) && typeof r === "object") : []);
 const count = new Intl.NumberFormat("en");
 
@@ -48,15 +61,53 @@ const isNumeric = (f: Format | undefined) => f !== "text";
 // Keeps the first `max` rows and sums the rest into one "Other" row, when the figures can be added.
 function topRows(rows: Row[], label: string, value: string, max: number, format?: Format) {
   if (rows.length <= max || !isNumeric(format) || format === "percent") return rows.slice(0, max);
-  const rest = rows.slice(max - 1).reduce((n, r) => n + toNumber(r[value] as string), 0);
-  return [...rows.slice(0, max - 1), { [label]: "Other", [value]: rest }];
+  // Summed in whole cents, so the float error of adding many amounts never shows.
+  const cents = rows.slice(max - 1).reduce((n, r) => n + Math.round(toNumber(r[value] as string) * 100), 0);
+  return [...rows.slice(0, max - 1), { [label]: "Other", [value]: (cents / 100).toFixed(2) }];
 }
 
+const toneFill = { in: "bg-chart-in", out: "bg-chart-out", neutral: "bg-steel" } as const;
+type Tone = keyof typeof toneFill;
+
 // Spending reads in the app's money-out colour, income in money-in, anything else neutral.
-function tone(rows: Row[], value: string) {
+// The model names the tone; for an older view that did not, it is guessed from the field.
+function tone(rows: Row[], value: string, named?: Tone) {
+  if (named) return toneFill[named];
   if (/out|spent|spend|expense/i.test(value) || rows.every((r) => toNumber(r[value] as string) <= 0)) return "bg-chart-out";
   if (/(^|_)in$|income|received|moneyIn/i.test(value)) return "bg-chart-in";
   return "bg-steel";
+}
+
+// How tall each kind of part usually is, so its frame already takes the room the part will.
+const frameHeight: Record<FrameKind, string> = {
+  view: "h-40",
+  title: "h-8",
+  note: "h-5",
+  stat: "h-[6.75rem]",
+  chart: "h-[19rem]",
+  list: "h-48",
+};
+
+// A part the model has named but not written yet: a quiet pulse where it will appear.
+function Frame({ props }: ViewProps<{ of?: FrameKind }>) {
+  if (!useContext(ReplyLive)) return null;
+  return <div aria-hidden className={`${frameHeight[props.of ?? "list"]} animate-pulse rounded-[1.1rem] border border-dashed border-line bg-night-2/60`} />;
+}
+
+// A figure whose characters rise into place one after another. Screen readers get it whole.
+function PopNumber({ text }: { text: string }) {
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="pop-digits">
+        {[...text].map((ch, i) => (
+          <span key={i} style={{ "--i": i } as CSSProperties}>
+            {ch}
+          </span>
+        ))}
+      </span>
+    </>
+  );
 }
 
 function Stack({ props, buildChild }: ViewProps<{ children?: unknown[] }>) {
@@ -87,7 +138,7 @@ function Title({ props }: ViewProps<{ text?: string; accent?: string }>) {
   const text = props.text ?? "";
   const at = props.accent ? text.indexOf(props.accent) : -1;
   return (
-    <p className="text-[1.3rem] leading-tight font-semibold">
+    <p className="fill-in text-[1.3rem] leading-tight font-semibold">
       {at < 0 ? (
         text
       ) : (
@@ -102,7 +153,7 @@ function Title({ props }: ViewProps<{ text?: string; accent?: string }>) {
 }
 
 function Note({ props }: ViewProps<{ text?: string; tone?: "soft" | "label" }>) {
-  return <p className={props.tone === "label" ? "label" : "text-[.92rem] text-ink-soft"}>{props.text}</p>;
+  return <p className={`fill-in ${props.tone === "label" ? "label" : "text-[.92rem] text-ink-soft"}`}>{props.text}</p>;
 }
 
 function Stat({
@@ -116,9 +167,11 @@ function Stat({
 }>) {
   const { currency } = useContext(ViewEnv);
   return (
-    <div className="h-full rounded-[1.1rem] bg-night-2 p-4">
+    <div className="fill-in h-full rounded-[1.1rem] bg-night-2 p-4">
       <p className="label">{props.label}</p>
-      <p className="mt-1 text-[1.9rem] leading-tight font-semibold tabular-nums">{show(props.value, props.format, currency)}</p>
+      <p className="mt-1 text-[1.9rem] leading-tight font-semibold tabular-nums">
+        <PopNumber text={show(props.value, props.format, currency)} />
+      </p>
       {props.note && (
         <p className={`mt-1 text-[.88rem] ${props.trend === "good" ? "text-good" : props.trend === "watch" ? "text-amber" : "text-ink-soft"}`}>{props.note}</p>
       )}
@@ -133,15 +186,16 @@ function BarList({
   label: string;
   value: string;
   hint?: string;
+  tone?: Tone;
   format?: Format;
   max?: number;
 }>) {
   const { currency } = useContext(ViewEnv);
   const rows = topRows(rowsOf(props.rows), props.label, props.value, props.max ?? MAX, props.format);
   const top = Math.max(1e-9, ...rows.map((r) => Math.abs(toNumber(r[props.value] as string))));
-  const fill = tone(rows, props.value);
+  const fill = tone(rows, props.value, props.tone);
   return (
-    <ul className="flex flex-col gap-3 rounded-[1.1rem] bg-night-2 p-4">
+    <ul className="fill-in flex flex-col gap-3 rounded-[1.1rem] bg-night-2 p-4">
       {rows.map((r, i) => (
         <li key={i} className="rise-1" style={{ animationDelay: `${i * 50}ms` }}>
           <span className="flex items-baseline justify-between gap-3 text-[.95rem]">
@@ -188,13 +242,13 @@ function Columns({
   }));
   // Bars grow from zero, so money out is drawn by its size; the format decides how it reads.
   const signed = props.format === "signed";
-  const data = rowsOf(props.rows).map((r) => ({
+  const data = rowsOf(props.rows).slice(-MAX_COLUMNS).map((r) => ({
     // Month keys read the way the overview writes them: "jun", not "2026-06".
     label: isMonthKey(r[props.label]) ? monthLabel(r[props.label] as string).slice(0, 3).toLowerCase() : String(r[props.label] ?? ""),
     ...Object.fromEntries(series.map((s) => [s.key, signed ? toNumber(r[s.key] as string) : Math.abs(toNumber(r[s.key] as string))])),
   }));
   return (
-    <div className="rounded-[1.1rem] bg-night-2 p-4">
+    <div className="fill-in rounded-[1.1rem] bg-night-2 p-4">
       <ViewColumns data={data} series={series} fmt={(v) => show(v, props.format, currency)} caption={series.map((s) => s.label).join(" and ")} />
     </div>
   );
@@ -213,7 +267,7 @@ function Meters({
 }>) {
   const { currency } = useContext(ViewEnv);
   return (
-    <ul className="flex flex-col gap-3 rounded-[1.1rem] bg-night-2 p-4">
+    <ul className="fill-in flex flex-col gap-3 rounded-[1.1rem] bg-night-2 p-4">
       {rowsOf(props.rows)
         .slice(0, MAX)
         .map((r, i) => {
@@ -249,7 +303,7 @@ function Table({
   const { currency } = useContext(ViewEnv);
   const rows = rowsOf(props.rows).slice(0, props.max ?? MAX);
   return (
-    <div className="overflow-hidden rounded-[1.1rem] bg-night-2">
+    <div className="fill-in overflow-hidden rounded-[1.1rem] bg-night-2">
       <table className="w-full text-left text-[.92rem]">
         <thead>
           <tr>
@@ -283,7 +337,7 @@ function Transactions({ props }: ViewProps<{ rows?: unknown; max?: number }>) {
   const { currency, today } = useContext(ViewEnv);
   const rows = rowsOf(props.rows).slice(0, props.max ?? MAX);
   return (
-    <ul className="flex flex-col rounded-[1.1rem] bg-night-2 px-4 py-1">
+    <ul className="fill-in flex flex-col rounded-[1.1rem] bg-night-2 px-4 py-1">
       {rows.map((t, i) => {
         const n = toNumber(t.amount as string);
         return (
@@ -334,7 +388,8 @@ function Changes({ props, context }: ViewProps<Partial<ChangesData>>) {
   );
 }
 
-const viewImpls: Record<(typeof viewApis)[number]["name"], (p: never) => ReactNode> = {
+const viewImpls: Record<(typeof viewApis)[number]["name"] | typeof frameApi.name, (p: never) => ReactNode> = {
+  Frame,
   Stack,
   Grid,
   Title,
@@ -348,12 +403,14 @@ const viewImpls: Record<(typeof viewApis)[number]["name"], (p: never) => ReactNo
 };
 
 // A2UI's types are written against its own copy of zod, so the casts here only bridge the two copies' types.
-const impl = (api: (typeof viewApis | typeof changeApis)[number], view: (p: never) => ReactNode) => createComponentImplementation(api as never, view as never);
+const impl = (api: (typeof viewApis)[number] | typeof frameApi | (typeof changeApis)[number], view: (p: never) => ReactNode) =>
+  createComponentImplementation(api as never, view as never);
 
 export const viewCatalog = new Catalog(
   VIEW_CATALOG,
   "1.0",
-  viewApis.map((api) => impl(api, viewImpls[api.name])),
+  // The chat also draws frames, which the server sends while the model writes; the model never sees them.
+  [...viewApis, frameApi].map((api) => impl(api, viewImpls[api.name])),
 );
 export const changesCatalog = new Catalog(
   CHANGES_CATALOG,

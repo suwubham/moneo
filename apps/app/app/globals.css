@@ -228,6 +228,12 @@ dialog h2 {
     transform: translateY(-4px);
   }
 }
+@keyframes fill-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
 @keyframes chip {
   0% {
     transform: scale(0.92);
@@ -270,6 +276,18 @@ dialog h2 {
   .drawer-body > * > *:nth-child(5) { animation-delay: 180ms; }
   .drawer-body > * > *:nth-child(6) { animation-delay: 210ms; }
   .drawer-body > * > *:nth-child(n + 7) { animation-delay: 240ms; }
+  /* An assistant view's part fades up into the frame that held its place. Only 6px: it lands where the frame
+     already was, so a full rise would read as a jump. */
+  .fill-in {
+    animation: fill-in 0.45s var(--ease-soft) both;
+  }
+  /* A figure's characters rise into place one after another. */
+  .pop-digits > span {
+    display: inline-block;
+    white-space: pre;
+    animation: fill-in 0.45s var(--ease-snap) both;
+    animation-delay: calc(min(var(--i, 0), 14) * 28ms);
+  }
   /* A picked chip gives a small press-and-settle. */
   .chip-pick:has(input:checked) {
     animation: chip 0.24s var(--ease-soft);

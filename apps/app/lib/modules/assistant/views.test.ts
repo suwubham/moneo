@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { A2uiGenerator, CatalogConfig, ExpressFormatFactory, RendererState } from "@a2ui/agent";
 import { MessageProcessor } from "@a2ui/web_core";
 import { Catalog } from "@a2ui/web_core/catalog";
-import { CHANGES_CATALOG, VIEW_CATALOG, type UiMessage, changeApis, changesSurface, viewApis } from "./ui/catalog";
-import { TurnViews, rewriter, shapes } from "./views";
+import { CHANGES_CATALOG, FRAME, VIEW_CATALOG, type UiMessage, changeApis, changesSurface, frameApi, viewApis } from "./ui/catalog";
+import { TurnViews, frameKind, rewriter, shapes } from "./views";
 
 const views = () => new Catalog(VIEW_CATALOG, "1.0", viewApis);
 
@@ -42,23 +42,99 @@ root = Stack([Title("x"), _template($/data/rows, row)])`),
   );
 });
 
-test("the chat gets our surface id and the server's data, never the model's", () => {
-  const out: UiMessage[] = [];
-  const send = rewriter("view-3", { spending_1: [{ name: "Rent", spent: "-18000.00" }] }, (m) => out.push(m));
-  send({ version: "1.0", createSurface: { surfaceId: "theirs", catalogId: VIEW_CATALOG, components: [{ id: "root", component: "Note", text: "hi" }], dataModel: { fake: "999" } } });
-  send({ version: "1.0", updateDataModel: { surfaceId: "theirs", path: "/data", value: { fake: "999" } } });
-  send({ version: "1.0", updateComponents: { surfaceId: "theirs", components: [{ id: "root", component: "Note", text: "hi again" }] } });
-  send({ version: "1.0", createSurface: { surfaceId: "second", catalogId: VIEW_CATALOG } });
-  send({ version: "1.0", updateComponents: { surfaceId: "second", components: [] } });
+type Sent = { id: string; component: string; of?: string };
+const partsOf = (m: UiMessage) => ((m.updateComponents as { components: Sent[] } | undefined)?.components ?? []);
 
+test("the chat gets our surface id, never the model's data, and nothing aimed at a second surface", () => {
+  const out: UiMessage[] = [];
+  const rw = rewriter("view-3", (m) => out.push(m));
+  rw.feed({ version: "1.0", createSurface: { surfaceId: "theirs", catalogId: VIEW_CATALOG, components: [{ id: "root", component: "Note", text: "hi" }], dataModel: { fake: "999" } } });
+  rw.feed({ version: "1.0", updateDataModel: { surfaceId: "theirs", path: "/data", value: { fake: "999" } } });
+  rw.feed({ version: "1.0", updateComponents: { surfaceId: "theirs", components: [{ id: "root", component: "Note", text: "hi again" }] } });
+  rw.feed({ version: "1.0", createSurface: { surfaceId: "second", catalogId: VIEW_CATALOG } });
+  rw.feed({ version: "1.0", updateComponents: { surfaceId: "second", components: [] } });
+
+  // Our surface is already open, so the model's createSurface becomes an update of it.
   assert.deepEqual(
     out.map((m) => Object.keys(m).find((k) => k !== "version")),
-    ["createSurface", "updateDataModel", "updateComponents"],
+    ["updateComponents", "updateComponents"],
   );
-  assert.equal((out[0].createSurface as { surfaceId: string }).surfaceId, "view-3");
-  assert.equal((out[0].createSurface as { dataModel?: unknown }).dataModel, undefined);
-  assert.deepEqual(out[1].updateDataModel, { surfaceId: "view-3", path: "/", value: { data: { spending_1: [{ name: "Rent", spent: "-18000.00" }] } } });
-  assert.equal((out[2].updateComponents as { surfaceId: string }).surfaceId, "view-3");
+  for (const m of out) assert.equal((m.updateComponents as { surfaceId: string }).surfaceId, "view-3");
+  assert.deepEqual(rw.pending(), []);
+});
+
+test("parts named but not written yet go out as frames, and the real part takes the frame's id", () => {
+  const out: UiMessage[] = [];
+  const rw = rewriter("view-1", (m) => out.push(m));
+  rw.feed({ version: "1.0", createSurface: { surfaceId: "v", catalogId: VIEW_CATALOG, components: [{ id: "root", component: "Stack", children: ["title", "figures", "flow_chart"] }] } });
+  assert.deepEqual(
+    partsOf(out[0]).map((c) => [c.id, c.component, c.of]),
+    [
+      ["root", "Stack", undefined],
+      ["title", FRAME, "title"],
+      ["figures", FRAME, "stat"],
+      ["flow_chart", FRAME, "chart"],
+    ],
+  );
+  rw.feed({ version: "1.0", updateComponents: { surfaceId: "v", components: [{ id: "figures", component: "Grid", children: ["spent"] }] } });
+  assert.deepEqual(
+    partsOf(out[1]).map((c) => [c.id, c.component, c.of]),
+    [
+      ["figures", "Grid", undefined],
+      ["spent", FRAME, "stat"],
+    ],
+  );
+  assert.deepEqual(rw.pending().sort(), ["flow_chart", "spent", "title"]);
+  // What is kept is one version of each part.
+  assert.equal(rw.parts().filter((c) => c.id === "figures").length, 1);
+});
+
+test("the chat draws the whole build, frames swapped for real parts, without an error", () => {
+  const chat = new MessageProcessor([new Catalog(VIEW_CATALOG, "1.0", [...viewApis, frameApi])]);
+  const out: UiMessage[] = [
+    { version: "1.0", createSurface: { surfaceId: "view-1", catalogId: VIEW_CATALOG, components: [{ id: "root", component: FRAME, of: "view" }], dataModel: { data: { x: { in: "10.00" } } } } },
+  ];
+  const rw = rewriter("view-1", (m) => out.push(m));
+  for (const m of compile(`surface("v")
+root = Stack([title, figures])
+title = Title("Money in")
+figures = Grid([in_stat])
+in_stat = Stat("in", $/data/x/in)`))
+    rw.feed(m);
+  assert.deepEqual(rw.pending(), []);
+  for (const m of out) assert.deepEqual(chat.processMessagesWithErrors([m]), []);
+  const types = ["root", "title", "figures", "in_stat"].map((id) => chat.getSurface("view-1")?.componentsModel.get(id)?.type);
+  assert.deepEqual(types, ["Stack", "Title", "Grid", "Stat"]);
+});
+
+test("a batch written children first still goes out parent first, one part per message", () => {
+  const out: UiMessage[] = [];
+  const rw = rewriter("view-1", (m) => out.push(m));
+  // What Gemini sent at minimal thinking: the leaves first, root last, all in one compiler batch.
+  rw.feed({
+    version: "1.0",
+    createSurface: {
+      surfaceId: "v",
+      catalogId: VIEW_CATALOG,
+      components: [
+        { id: "spent_stat", component: "Stat", label: "spent", value: { "@path": "/data/x/out" } },
+        { id: "stats_grid", component: "Grid", children: ["spent_stat"] },
+        { id: "title", component: "Title", text: "This month" },
+        { id: "root", component: "Stack", children: ["title", "stats_grid"] },
+      ],
+    },
+  });
+  assert.deepEqual(
+    out.map((m) => partsOf(m).map((c) => `${c.id}:${c.component}`)),
+    [["root:Stack", "title:Frame", "stats_grid:Frame"], ["title:Title"], ["stats_grid:Grid", "spent_stat:Frame"], ["spent_stat:Stat"]],
+  );
+  assert.deepEqual(rw.pending(), []);
+});
+
+test("frames are sized by what the part will likely be", () => {
+  assert.equal(frameKind("anything", "Grid"), "stat");
+  assert.equal(frameKind("monthly_chart", "Stack"), "chart");
+  assert.equal(frameKind("by_category", "Stack"), "list");
 });
 
 test("each tool result gets its own key, rows are capped, and unknown keys are refused", async () => {

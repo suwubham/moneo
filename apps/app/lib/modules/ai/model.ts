@@ -4,14 +4,17 @@ import { aiEnabled, settings } from "@/lib/core/config";
 import { AppError, aiDisabled } from "@/lib/core/errors";
 import { log } from "@/lib/core/log";
 
-export function chatModel(opts: { temperature?: number } = {}) {
+// `thinking: "minimal"` is for quick format-bound jobs (laying out a view). It is the one level that asks for no
+// thought summaries; the main assistant keeps the model's default.
+export function chatModel(opts: { temperature?: number; thinking?: "minimal" } = {}) {
   if (!aiEnabled) throw aiDisabled();
   return new ChatGoogle({
     model: settings.aiModel,
     platformType: "gcp",
     location: settings.gcpLocation,
     temperature: opts.temperature ?? 0.2,
-    // No reasoningEffort: setting one makes LangChain request thought summaries (includeThoughts).
+    // No reasoningEffort by default: setting one makes LangChain request thought summaries (includeThoughts), except MINIMAL.
+    ...(opts.thinking && { thinkingLevel: "MINIMAL" as const }),
     maxRetries: 2,
     ...(settings.googleCredentialsJson
       ? { credentials: settings.googleCredentialsJson }
