@@ -33,7 +33,7 @@ test("a sandbox gets the names a view shows, but no row or user ids", () => {
   assert.ok(!("id" in out) && !("userId" in out));
 });
 
-test("only small html, csv and json files with plain names are kept, three at most", () => {
+test("only small csv and json files with plain names are kept, three at most; new .html pages are not", () => {
   const { keep, skipped } = pickFiles([
     { name: "a.html", size: 10 },
     { name: "b.csv", size: 10 },
@@ -43,8 +43,8 @@ test("only small html, csv and json files with plain names are kept, three at mo
     { name: "c.json", size: 10 },
     { name: "d.csv", size: 10 },
   ]);
-  assert.deepEqual(keep.map((f) => f.name), ["a.html", "b.csv", "c.json"]);
-  assert.deepEqual(skipped.map((f) => f.name), ["run.sh", "../x.json", "big.json", "d.csv"]);
+  assert.deepEqual(keep.map((f) => f.name), ["b.csv", "c.json", "d.csv"]);
+  assert.deepEqual(skipped.map((f) => f.name), ["a.html", "run.sh", "../x.json", "big.json"]);
 });
 
 // A sandbox in memory. "Running" a script copies whatever `outputs` says into out/.
@@ -121,7 +121,7 @@ describe("chat sandbox files against Postgres", { skip: !hasDb && "no DATABASE_U
   });
 
   test("saved data gets a fresh name, a script's files reach R2, and only the owner can read them", async () => {
-    const sb = fakeBoxes({ "spend.html": "<p>chart</p>", "spend.csv": "a,b\n1,2\n", "notes.txt": "x" });
+    const sb = fakeBoxes({ "spend.html": "<p>chart</p>", "spend.csv": "a,b\n1,2\n", "notes.txt": "x", "view.json": '{"total":"5.00"}' });
     const r2 = fakeStore();
     const deps = { boxes: sb.boxes, store: r2.store };
 
@@ -136,17 +136,18 @@ describe("chat sandbox files against Postgres", { skip: !hasDb && "no DATABASE_U
     const next = turnSandbox(me, chat, deps);
     assert.equal(await next.save("search_transactions", {}, [], 0), "data/search_transactions_3.json");
 
-    const { text, made } = await box.run("print('hi')");
-    assert.deepEqual(made.map((f) => f.name), ["spend.html", "spend.csv"]);
+    // view.json comes back as data for a view, not as a file; views are no longer made as .html pages.
+    const { text, made, view } = await box.run("print('hi')");
+    assert.deepEqual(made.map((f) => f.name), ["spend.csv"]);
+    assert.deepEqual(view, { total: "5.00" });
+    assert.match(text, /Skipped spend\.html/);
     assert.match(text, /Skipped notes\.txt/);
     assert.match(text, /made it/);
-    assert.equal(r2.objects.size, 2);
-    const page = [...r2.objects.values()].find((b) => b.toString().includes("chart"))!.toString();
-    assert.match(page, /Content-Security-Policy/);
+    assert.equal(r2.objects.size, 1);
 
-    const html = made.find((f) => f.kind === "html")!;
-    assert.ok(await getFile(me, html.id, deps));
-    assert.equal(await getFile(other, html.id, deps), null);
+    const csv = made[0];
+    assert.ok(await getFile(me, csv.id, deps));
+    assert.equal(await getFile(other, csv.id, deps), null);
 
     await box.stop();
     assert.equal(sb.stops(), 1);

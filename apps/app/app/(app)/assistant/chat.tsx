@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { ChangeView } from "@/lib/modules/assistant/change-view";
 import type { ChatEvent } from "@/lib/modules/assistant/service";
+import type { UiMessage } from "@/lib/modules/assistant/ui/catalog";
 import type { FileMeta } from "@/lib/modules/files/service";
-import { ChangeCard } from "./change-card";
 import { FileCard } from "./file-card";
 import { Markdown } from "./markdown";
+import { ReplySurfaces } from "./surfaces";
+import { ViewEnv } from "./views";
 
 type Msg = {
   id: string;
@@ -15,12 +16,13 @@ type Msg = {
   content: string;
   tools: string[];
   files?: FileMeta[];
-  changes?: ChangeView[];
+  // The A2UI messages for this reply's views and suggested changes, in the order they came.
+  ui?: UiMessage[];
   // Pictures sent in this session (shown as thumbnails), or how many came with a stored message.
   pictures?: string[];
   images?: number;
   live?: boolean;
-  // The reply was stored, so its suggested changes can be saved. Stored messages always are.
+  // The reply was stored. Stored messages always are; one that stopped first loses its suggested changes.
   stored?: boolean;
   failed?: string;
 };
@@ -58,7 +60,8 @@ const toolWords: Record<string, string> = {
   spending_by_category: "added up categories",
   monthly_cash_flow: "looked at cash flow",
   budget_status: "checked budgets",
-  make_files: "made a file",
+  make_files: "worked it out",
+  show_view: "drew a view",
   suggest_new_transactions: "suggested transactions",
   suggest_transaction_edits: "suggested edits",
   suggest_transaction_deletes: "suggested deletes",
@@ -200,8 +203,8 @@ export function Chat({
             patchLast((m) => ({ ...m, tools: m.tools.includes(ev.name) ? m.tools : [...m.tools, ev.name] }));
           } else if (ev.t === "file") {
             patchLast((m) => ({ ...m, files: [...(m.files ?? []), ev.file] }));
-          } else if (ev.t === "change") {
-            patchLast((m) => ({ ...m, changes: [...(m.changes ?? []), ev.change] }));
+          } else if (ev.t === "ui") {
+            patchLast((m) => ({ ...m, ui: [...(m.ui ?? []), ev.msg] }));
           } else if (ev.t === "done") {
             patchLast((m) => ({ ...m, stored: true }));
           } else if (ev.t === "error") {
@@ -244,51 +247,51 @@ export function Chat({
             </ul>
           </div>
         ) : (
-          <ol className="flex flex-col gap-6">
-            {messages.map((m) => (
-              <li key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
-                {m.role === "user" ? (
-                  <div className="flex max-w-[85%] flex-col items-end gap-2">
-                    {m.pictures && m.pictures.length > 0 && (
-                      <div className="flex flex-wrap justify-end gap-2">
-                        {m.pictures.map((src, i) => (
-                          // eslint-disable-next-line @next/next/no-img-element -- a local data URL, nothing to optimise
-                          <img key={i} src={src} alt={`Picture ${i + 1}`} className="h-28 w-auto rounded-xl border border-line object-cover" />
-                        ))}
-                      </div>
-                    )}
-                    {!m.pictures?.length && m.images ? (
-                      <p className="label">
-                        {m.images} picture{m.images === 1 ? "" : "s"} · not kept
-                      </p>
-                    ) : null}
-                    {m.content && (
-                      <p className="rounded-[1.4rem_1.4rem_.4rem_1.4rem] bg-night-3 px-4 py-2.5 whitespace-pre-wrap">{m.content}</p>
-                    )}
-                  </div>
-                ) : (
-                  <div className="max-w-[68ch]">
-                    {m.tools.length > 0 && (
-                      <p className="label mb-2 flex flex-wrap gap-x-3">
-                        {m.tools.map((t) => (
-                          <span key={t}>· {toolWords[t] ?? t}</span>
-                        ))}
-                      </p>
-                    )}
-                    <div className={`leading-relaxed ${m.live && !m.content ? "caret" : ""}`}>
-                      <Markdown text={m.content} />
-                      {m.live && m.content && <span className="caret" aria-hidden />}
+          <ViewEnv value={{ currency, today }}>
+            <ol className="flex flex-col gap-6">
+              {messages.map((m) => (
+                <li key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
+                  {m.role === "user" ? (
+                    <div className="flex max-w-[85%] flex-col items-end gap-2">
+                      {m.pictures && m.pictures.length > 0 && (
+                        <div className="flex flex-wrap justify-end gap-2">
+                          {m.pictures.map((src, i) => (
+                            // eslint-disable-next-line @next/next/no-img-element -- a local data URL, nothing to optimise
+                            <img key={i} src={src} alt={`Picture ${i + 1}`} className="h-28 w-auto rounded-xl border border-line object-cover" />
+                          ))}
+                        </div>
+                      )}
+                      {!m.pictures?.length && m.images ? (
+                        <p className="label">
+                          {m.images} picture{m.images === 1 ? "" : "s"} · not kept
+                        </p>
+                      ) : null}
+                      {m.content && (
+                        <p className="rounded-[1.4rem_1.4rem_.4rem_1.4rem] bg-night-3 px-4 py-2.5 whitespace-pre-wrap">{m.content}</p>
+                      )}
                     </div>
-                    {m.files?.map((f) => <FileCard key={f.id} file={f} />)}
-                    {m.changes && m.changes.length > 0 && (
-                      <ChangeCard changes={m.changes} currency={currency} today={today} ready={!m.live && Boolean(m.stored)} lost={!m.live && !m.stored} />
-                    )}
-                    {m.failed && <p className="mt-2 text-[.9rem] text-accent">{m.failed}</p>}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ol>
+                  ) : (
+                    <div className="max-w-[68ch]">
+                      {m.tools.length > 0 && (
+                        <p className="label mb-2 flex flex-wrap gap-x-3">
+                          {m.tools.map((t) => (
+                            <span key={t}>· {toolWords[t] ?? t}</span>
+                          ))}
+                        </p>
+                      )}
+                      <div className={`leading-relaxed ${m.live && !m.content ? "caret" : ""}`}>
+                        <Markdown text={m.content} />
+                        {m.live && m.content && <span className="caret" aria-hidden />}
+                      </div>
+                      {m.ui && m.ui.length > 0 && <ReplySurfaces messages={m.ui} lost={!m.live && !m.stored} />}
+                      {m.files?.map((f) => <FileCard key={f.id} file={f} />)}
+                      {m.failed && <p className="mt-2 text-[.9rem] text-accent">{m.failed}</p>}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </ViewEnv>
         )}
       </div>
 

@@ -34,9 +34,11 @@ type TipProps = {
   label?: unknown;
   currency: string;
   series: Series[];
+  // How a value reads; money in the person's currency unless given.
+  fmt?: (v: number) => string;
 };
 
-function Tip({ active, payload, label, currency, series }: TipProps) {
+function Tip({ active, payload, label, currency, series, fmt }: TipProps) {
   if (!active || !payload?.length) return null;
   const title = (payload[0].payload as { label?: string }).label ?? String(label ?? "");
   return (
@@ -48,7 +50,7 @@ function Tip({ active, payload, label, currency, series }: TipProps) {
         return (
           <p key={s.key} className="flex items-center gap-2 text-[.9rem]">
             <span aria-hidden className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
-            <span className="font-semibold tabular-nums">{formatMoney(Number(v), currency)}</span>
+            <span className="font-semibold tabular-nums">{fmt ? fmt(Number(v)) : formatMoney(Number(v), currency)}</span>
             <span className="text-ink-soft">{s.label}</span>
           </p>
         );
@@ -386,6 +388,46 @@ export function MiniTrend({
         <span>{data.at(-1)!.label}</span>
       </p>
       <TableTwin caption={name} head={["Date", name]} rows={data.map((d) => [d.label, formatMoney(d.value, currency)])} />
+    </div>
+  );
+}
+
+export type ViewSeries = Series;
+
+// Columns over time for an assistant view: one or two series from the person's own data, oldest first.
+export function ViewColumns({
+  data,
+  series,
+  fmt,
+  caption,
+}: {
+  data: ({ label: string } & Record<string, string | number>)[];
+  series: Series[];
+  fmt: (v: number) => string;
+  caption: string;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      {series.length > 1 && <Legend series={series} />}
+      <div className="chart h-44">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} barGap={2} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+            {grid}
+            <XAxis dataKey="label" {...axis} />
+            <YAxis {...axis} width={Y_AXIS} tickFormatter={(v: number) => compact.format(v)} />
+            <Tooltip
+              cursor={{
+                fill: "color-mix(in srgb, var(--ink) 6%, transparent)",
+              }}
+              content={(p) => <Tip active={p.active} payload={p.payload} label={p.label} currency="" series={series} fmt={fmt} />}
+            />
+            {series.map((s) => (
+              <Bar key={s.key} dataKey={s.key} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={22} animationDuration={600} animationEasing="ease-out" />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <TableTwin caption={caption} head={["", ...series.map((s) => s.label)]} rows={data.map((d) => [d.label, ...series.map((s) => fmt(Number(d[s.key])))])} />
     </div>
   );
 }

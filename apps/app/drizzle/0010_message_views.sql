@@ -1,0 +1,1 @@
+ALTER TABLE "messages" ADD COLUMN "ui" jsonb DEFAULT '[]'::jsonb NOT NULL;

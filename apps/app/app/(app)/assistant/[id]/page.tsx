@@ -35,7 +35,7 @@ async function Conversation({ params }: { params: PageProps<"/assistant/[id]">["
         content: m.content,
         tools: m.tools,
         files: m.files,
-        changes: m.changes,
+        ui: m.ui,
         images: m.images,
         stored: true,
       }))}

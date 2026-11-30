@@ -1,0 +1,209 @@
+// What the assistant's views may be made of (A2UI v1.0). Shared by the server, which builds the model's
+// prompt and checks every message against it, and the chat, which draws each component with our own React.
+// No server or React code here. A2UI is built on zod 3, so these schemas use the `zod3` alias, not the app's zod.
+import { z } from "zod3";
+import { ChildListSchema, DynamicStringSchema, DynamicValueSchema } from "@a2ui/web_core/v1_0";
+import type { ChangeView } from "../change-view";
+
+export const VIEW_CATALOG = "https://moneo.app/a2ui/views/v1";
+export const CHANGES_CATALOG = "https://moneo.app/a2ui/changes/v1";
+
+// One A2UI message. Loose on purpose: the processor that applies it does the checking.
+export type UiMessage = { version: "1.0" } & Record<string, unknown>;
+
+export const formats = ["money", "signed", "count", "percent", "text"] as const;
+export type Format = (typeof formats)[number];
+
+const format = z
+  .enum(formats)
+  .optional()
+  .describe("How to show the figure: money (whole units, no sign; the default), signed (money with + or -), count, percent (a 0-1 ratio), text (as it is).");
+const field = (what: string) =>
+  z
+    .string()
+    .regex(/^[A-Za-z_]\w{0,40}$/)
+    .describe(`Name of the field in each row ${what}.`);
+const rows = DynamicValueSchema.describe("Bind to a list in the data, like $/data/spending_by_category_1.");
+const max = z.number().int().min(1).max(12).optional().describe("Most rows to show; the rest are summed into Other where that makes sense. Default 8.");
+
+export const viewApis = [
+  {
+    name: "Stack",
+    schema: z
+      .object({
+        children: ChildListSchema.describe("The pieces of the view, top to bottom."),
+      })
+      .strict(),
+  },
+  {
+    name: "Grid",
+    schema: z
+      .object({
+        children: ChildListSchema.describe("Two to four Stat cards that sit side by side and wrap on phones."),
+      })
+      .strict(),
+  },
+  {
+    name: "Title",
+    schema: z
+      .object({
+        text: DynamicStringSchema.describe("A short heading in sentence case."),
+        accent: z.string().max(30).optional().describe("One word from the heading to set in the italic accent font."),
+      })
+      .strict(),
+  },
+  {
+    name: "Note",
+    schema: z
+      .object({
+        text: DynamicStringSchema.describe("One short line."),
+        tone: z.enum(["soft", "label"]).optional().describe("soft: muted text (the default). label: a small lower-case caption."),
+      })
+      .strict(),
+  },
+  {
+    name: "Stat",
+    schema: z
+      .object({
+        label: DynamicStringSchema.describe("Lower-case caption, like 'spent in october'."),
+        value: DynamicValueSchema.describe("Bind to one figure in the data."),
+        format,
+        note: DynamicStringSchema.optional().describe("One line of context under the figure."),
+        trend: z.enum(["good", "watch"]).optional().describe("Colours the note: good for a welcome change, watch for one to keep an eye on."),
+      })
+      .strict(),
+  },
+  {
+    name: "BarList",
+    schema: z
+      .object({
+        rows,
+        label: field("to name each bar by"),
+        value: field("that sets the bar's length"),
+        hint: field("shown small under the name, like a count").optional(),
+        format,
+        max,
+      })
+      .strict(),
+  },
+  {
+    name: "Columns",
+    schema: z
+      .object({
+        rows: DynamicValueSchema.describe("Bind to a list over time, oldest first, like $/data/monthly_cash_flow_1."),
+        label: field("for the label under each column, like month"),
+        series: z
+          .array(
+            z
+              .object({
+                field: field("for this series"),
+                name: z.string().max(30).describe("Lower-case legend name."),
+                tone: z.enum(["in", "out", "neutral"]).describe("in for money in, out for money out or spending, neutral otherwise."),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(2),
+        format,
+      })
+      .strict(),
+  },
+  {
+    name: "Meters",
+    schema: z
+      .object({
+        rows,
+        label: field("to name each meter by"),
+        value: field("for the amount used"),
+        limit: field("for the limit"),
+        format,
+      })
+      .strict(),
+  },
+  {
+    name: "Table",
+    schema: z
+      .object({
+        rows,
+        columns: z
+          .array(
+            z
+              .object({
+                field: field("for this column"),
+                title: z.string().max(30),
+                format,
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(3),
+        max,
+      })
+      .strict(),
+  },
+  {
+    name: "Transactions",
+    schema: z
+      .object({
+        rows: DynamicValueSchema.describe("Bind to a list of transactions from search_transactions, like $/data/search_transactions_1/transactions."),
+        max,
+      })
+      .strict(),
+  },
+] as const;
+
+export const changeApis = [
+  {
+    name: "Changes",
+    schema: z
+      .object({
+        changes: DynamicValueSchema,
+        state: DynamicValueSchema,
+        busy: DynamicValueSchema,
+        errors: DynamicValueSchema,
+      })
+      .strict(),
+  },
+] as const;
+
+export type ViewComponent = (typeof viewApis)[number]["name"];
+
+// What the Changes component reads. `state`: live while the reply streams, ready once it is stored, lost if it stopped first.
+export type ChangesState = "live" | "ready" | "lost";
+export type ChangesData = {
+  changes: ChangeView[];
+  state: ChangesState;
+  busy: string[];
+  errors: Record<string, string>;
+};
+
+export const CHANGES_SURFACE = "changes";
+
+// The suggested changes are drawn by the server, never by the model: the card is the only way to write.
+export function changesSurface(changes: ChangeView[], state: ChangesState): UiMessage[] {
+  const dataModel: ChangesData = { changes, state, busy: [], errors: {} };
+  return [
+    {
+      version: "1.0",
+      createSurface: {
+        surfaceId: CHANGES_SURFACE,
+        catalogId: CHANGES_CATALOG,
+        components: [
+          {
+            id: "root",
+            component: "Changes",
+            changes: { "@path": "/changes" },
+            state: { "@path": "/state" },
+            busy: { "@path": "/busy" },
+            errors: { "@path": "/errors" },
+          },
+        ],
+        dataModel,
+      },
+    },
+  ];
+}
+
+export function setData(surfaceId: string, path: string, value: unknown): UiMessage {
+  return { version: "1.0", updateDataModel: { surfaceId, path, value } };
+}

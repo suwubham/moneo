@@ -92,12 +92,17 @@ export default function Privacy() {
             and it changes nothing until you tap Save on it.
           </p>
           <p className={p}>
-            When the assistant answers with figures, it usually also shows a view (a small chart, card or widget) and can make
-            files to download. For these, the data it needs is copied
+            When the assistant answers with figures, it usually also shows a view (a small card, chart or list). The model only
+            lays the view out; the figures in it come straight from your data. We keep each view, with the figures and
+            transaction descriptions it shows, with the chat in our database, so it is there when you open the chat again.
+          </p>
+          <p className={p}>
+            When it needs figures the app does not work out itself, or you ask for a file to download, the data it needs is copied
             to a private, isolated computer at Vercel Sandbox (in Singapore) that has no internet access, and a short script
-            made by the model turns it into the file. That copy holds the transactions it needs (date, amount, description, note,
+            made by the model works it out. That copy holds the transactions it needs (date, amount, description, note,
             and the account, category and budget each belongs to) and the names of your accounts and categories. It is kept for
-            up to 7 days so follow-up requests in the same chat can use it. The files made are stored in Cloudflare R2. Deleting the chat or your account deletes both.
+            up to 7 days so follow-up requests in the same chat can use it. Files made for download are stored in Cloudflare R2. Deleting the chat or your
+            account deletes the views, the copy and the files.
           </p>
 
           <h2 className={h2}>What we don&apos;t do</h2>

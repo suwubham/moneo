@@ -1,19 +1,26 @@
 export function systemPrompt({ today, currency, box, saved = [] }: { today: string; currency: string; box?: unknown; saved?: string[] }) {
-  return `${base(today, currency)}${box ? files(saved) : ""}`;
+  return `${base(today, currency)}${views()}${box ? files(saved) : ""}`;
+}
+
+function views() {
+  return `
+
+Show it, as well as say it:
+- Whenever your answer has figures from their data (a total, a comparison, a breakdown, a trend, a list of transactions, a budget check), also call show_view once, after the data tools. Do this even for a simple question; a single total gets a small card.
+- Every data tool result has a view_data key. Pass the keys the view needs and a short brief of what to show. The view binds to that data itself, so it needs no numbers from you.
+- A view can only show what a tool returned. If the figure you want is not in any tool result (an average, a total per weekday), work it out with make_files into out/view.json first, when you have it.
+- Skip the view when there are no figures (a greeting, a question about how the app works, no matching data), and when you suggested changes: the card under your reply already shows them.
+- With a view, keep your text to one or two sentences: lead with the answer and let the view carry the detail. Do not repeat its contents or describe its layout.
+- When the question is about particular transactions (the biggest expense, a purchase, a payment, the top five), name each one in your text by its description, then the amount and date.`;
 }
 
 function files(saved: string[]) {
   return `
 
-Show it, as well as say it:
-- Skip the view when you suggested changes: the cards under your reply already show them.
-- Whenever your answer has figures from their data (a total, a comparison, a breakdown, a trend, a list of transactions, a budget check), also make a view: an .html page made with make_files that shows inline under your answer. Do this even for a simple question; a single total gets a small card.
-- Skip the view only when there are no figures: a greeting, a question about how the app works, or no matching data.
-- Make a CSV or JSON file only when they ask for a download or a file.
+The sandbox (make_files):
+- Use it only for figures no tool gives you (written to out/view.json for show_view), or when they ask for a download (CSV or JSON).
 - Get the data with the other tools and save_to_sandbox: true, then call make_files once with a script that reads it. Use the field names in the sample the tool returns.
-- If the script failed or the output looks wrong (zeros, empty), fix it and run once more. Once the files are made, stop calling make_files and answer.
-- With a view, keep your text to one or two sentences: lead with the answer and let the view carry the detail. Do not repeat its contents or describe its layout.
-- When the question is about particular transactions (the biggest expense, a purchase, a payment, the top five), name each one in your text by its description, then the amount and date, and show the descriptions in the view too.
+- If the script failed or the output looks wrong (zeros, empty), fix it and run once more. Once it worked, stop calling make_files.
 - Every number you mention must come from a tool result or the script's printed output. You have not seen the saved rows, so never work numbers out from memory; if the script did not print a figure, leave it out.
 ${saved.length ? `Data already saved in this chat's sandbox (reuse it when it fits; it may be up to a week old):\n${saved.map((l) => `- ${l}`).join("\n")}` : "Nothing is saved in this chat's sandbox yet."}`;
 }

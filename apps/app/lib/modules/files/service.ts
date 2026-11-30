@@ -6,7 +6,6 @@ import { getDb, unitOfWork } from "@/lib/db";
 import { getAccounts } from "@/lib/modules/accounts/service";
 import { getCategories } from "@/lib/modules/categories/service";
 import type { TxRow } from "@/lib/modules/transactions/repository";
-import { wrapHtml } from "./html";
 import { countFilesSince, findFile, insertFile, listFilesForMessages } from "./repository";
 import { type Box, type BoxProvider, vercelBoxes } from "./sandbox";
 import type { FileKind } from "./schema";
@@ -16,6 +15,9 @@ export const SANDBOX_ROWS = 5000;
 const RUNS_PER_TURN = 3;
 const FILES_PER_RUN = 3;
 const MAX_BYTES = 2 * 1024 * 1024;
+// The figures a script worked out for a view. Small: a view shows a handful of rows.
+const VIEW_FILE = "view.json";
+const MAX_VIEW_BYTES = 256 * 1024;
 const OUTPUT_CHARS = 2000;
 const RUN_SECONDS = 30;
 
@@ -87,6 +89,18 @@ export function turnSandbox(userId: string, conversationId: string, deps: Deps =
     return names;
   }
 
+  async function readView(found: { name: string; size: number } | undefined, signal?: AbortSignal): Promise<{ value?: unknown; problem?: string }> {
+    if (!found) return {};
+    if (found.size > MAX_VIEW_BYTES) return { problem: "over 256 KB; keep only the figures the view shows" };
+    const raw = await (await open(signal)).read(`out/${VIEW_FILE}`, signal);
+    try {
+      const value: unknown = raw ? JSON.parse(raw.toString("utf8")) : undefined;
+      return value && typeof value === "object" ? { value } : { problem: "it must be a JSON object or list" };
+    } catch {
+      return { problem: "it is not valid JSON" };
+    }
+  }
+
   return {
     files,
     data,
@@ -110,7 +124,8 @@ export function turnSandbox(userId: string, conversationId: string, deps: Deps =
     },
 
     // Runs the model's script against data/ and keeps what it wrote to out/.
-    async run(code: string, signal?: AbortSignal): Promise<{ text: string; made: FileMeta[] }> {
+    // out/view.json is not a file: it comes back as `view`, data for a view the chat draws.
+    async run(code: string, signal?: AbortSignal): Promise<{ text: string; made: FileMeta[]; view?: unknown }> {
       if (runs >= RUNS_PER_TURN) return { text: "Run limit for this message reached. Answer with what you have.", made: [] };
       if (settings.environment === "production") {
         const recent = await countFilesSince(getDb(), userId, new Date(Date.now() - 3_600_000));
@@ -126,19 +141,19 @@ export function turnSandbox(userId: string, conversationId: string, deps: Deps =
         signal,
       );
       const found = parseListing(listed.stdout);
-      const { keep, skipped } = pickFiles(found);
+      const { keep, skipped } = pickFiles(found.filter((f) => f.name !== VIEW_FILE));
+      const view = await readView(found.find((f) => f.name === VIEW_FILE), signal);
 
       const made: FileMeta[] = [];
       for (const f of keep) {
         const raw = await box.read(`out/${f.name}`, signal);
         if (!raw) continue;
         const kind = kinds[ext(f.name)];
-        const body = kind.kind === "html" ? Buffer.from(wrapHtml(raw.toString("utf8"))) : raw;
         const id = randomUUID();
         const key = fileKey(userId, conversationId, id);
-        await deps.store.put(key, body, kind.type);
-        await unitOfWork((tx) => insertFile(tx, { id, userId, conversationId, name: f.name, kind: kind.kind, bytes: body.length, key }));
-        made.push({ id, name: f.name, kind: kind.kind, bytes: body.length });
+        await deps.store.put(key, raw, kind.type);
+        await unitOfWork((tx) => insertFile(tx, { id, userId, conversationId, name: f.name, kind: kind.kind, bytes: raw.length, key }));
+        made.push({ id, name: f.name, kind: kind.kind, bytes: raw.length });
       }
       files.push(...made);
       log.info("sandbox run", { exit: result.exitCode, files: made.length, skipped: skipped.length, ms: Date.now() - started });
@@ -148,9 +163,10 @@ export function turnSandbox(userId: string, conversationId: string, deps: Deps =
         result.exitCode === 124 ? `The script was stopped after ${RUN_SECONDS} seconds.` : `Exit code ${result.exitCode}.`,
         made.length ? `Files shown to the person: ${made.map((f) => f.name).join(", ")}.` : "No files were made.",
         ...skipped.map((s) => `Skipped ${s.name}: ${s.why}.`),
+        view.problem ? `Skipped view.json: ${view.problem}.` : "",
         output ? `Output:\n${output}` : "",
       ];
-      return { text: lines.filter(Boolean).join("\n"), made };
+      return { text: lines.filter(Boolean).join("\n"), made, ...(view.value !== undefined && { view: view.value }) };
     },
 
     async stop() {
@@ -184,7 +200,8 @@ export function pickFiles(found: { name: string; size: number }[]) {
   const keep: { name: string; size: number }[] = [];
   const skipped: { name: string; why: string }[] = [];
   for (const f of found) {
-    if (!/^[\w.-]{1,80}$/.test(f.name) || !kinds[ext(f.name)]) skipped.push({ name: f.name, why: "only .html, .csv and .json files with plain names are kept" });
+    // Old chats still show their .html views, but new ones are drawn with show_view, not made as pages.
+    if (!/^[\w.-]{1,80}$/.test(f.name) || !kinds[ext(f.name)] || ext(f.name) === "html") skipped.push({ name: f.name, why: "only .csv and .json files with plain names are kept" });
     else if (f.size > MAX_BYTES) skipped.push({ name: f.name, why: "over 2 MB" });
     else if (keep.length >= FILES_PER_RUN) skipped.push({ name: f.name, why: `only ${FILES_PER_RUN} files per run` });
     else keep.push(f);

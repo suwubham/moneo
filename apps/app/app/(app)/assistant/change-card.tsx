@@ -1,13 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
 import { dayLabel } from "@/lib/core/dates";
 import { formatMoney, toNumber } from "@/lib/core/money";
 import { isOwed, kindLabels } from "@/lib/modules/accounts/constants";
 import type { AccountView, ChangeView, TxView } from "@/lib/modules/assistant/change-view";
-import type { ChangeStatus } from "@/lib/modules/assistant/schema";
+import type { ChangesData } from "@/lib/modules/assistant/ui/catalog";
 import { badge, btn } from "../../_components/styles";
-import { saveChangesAction, skipChangeAction } from "./actions";
 
 const verbs: Record<ChangeView["kind"], string> = {
   add_transaction: "add",
@@ -21,78 +19,58 @@ const verbs: Record<ChangeView["kind"], string> = {
 const saveAllBtn =
   "inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-ink px-4 text-[.85rem] font-semibold text-night transition-[translate,scale,opacity] duration-300 ease-soft hover:-translate-y-0.5 active:scale-[.97] active:duration-100 disabled:pointer-events-none disabled:opacity-50";
 
-// Suggested changes under an assistant reply. Nothing is written until the person taps Save.
-// `ready` is false while the reply is still streaming, or if it stopped before the suggestions were stored.
-export function ChangeCard({ changes, currency, today, ready, lost }: { changes: ChangeView[]; currency: string; today: string; ready: boolean; lost?: boolean }) {
-  const [status, setStatus] = useState<Record<string, ChangeStatus>>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState<string[]>([]);
-  const [, startTransition] = useTransition();
-
-  const statusOf = (c: ChangeView) => status[c.id] ?? c.status;
-  const pending = changes.filter((c) => statusOf(c) === "pending");
-
-  function save(ids: string[]) {
-    setBusy((b) => [...b, ...ids]);
-    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !ids.includes(k))));
-    startTransition(async () => {
-      const res = await saveChangesAction(ids);
-      setBusy((b) => b.filter((id) => !ids.includes(id)));
-      if (!res?.ok) {
-        const message = res?.error.message ?? "Could not save. Try again.";
-        setErrors((e) => ({ ...e, ...Object.fromEntries(ids.map((id) => [id, message])) }));
-        return;
-      }
-      for (const r of res.data ?? []) {
-        if (r.ok) setStatus((s) => ({ ...s, [r.id]: "saved" }));
-        else setErrors((e) => ({ ...e, [r.id]: r.message ?? "Could not save." }));
-      }
-    });
-  }
-
-  function skip(id: string) {
-    setBusy((b) => [...b, id]);
-    startTransition(async () => {
-      const res = await skipChangeAction(id);
-      setBusy((b) => b.filter((x) => x !== id));
-      if (res?.ok) setStatus((s) => ({ ...s, [id]: "skipped" }));
-      else setErrors((e) => ({ ...e, [id]: res?.error.message ?? "Could not skip. Try again." }));
-    });
-  }
+// Suggested changes under an assistant reply, drawn from the "changes" A2UI surface. Nothing is written until the
+// person taps Save: the buttons only report it (as A2UI actions), and the chat calls the server and updates the data.
+// `state` is live while the reply streams, ready once it is stored, and lost if it stopped before the suggestions were stored.
+export function ChangeCard({
+  data: { changes, state, busy, errors },
+  currency,
+  today,
+  onSave,
+  onSkip,
+}: {
+  data: ChangesData;
+  currency: string;
+  today: string;
+  onSave: (ids: string[]) => void;
+  onSkip: (id: string) => void;
+}) {
+  const ready = state === "ready";
+  const lost = state === "lost";
+  const pending = changes.filter((c) => c.status === "pending");
 
   return (
-    <section aria-label="Suggested changes" className="rise-1 mt-4 rounded-[1.1rem] border border-line bg-night-2 p-3 sm:p-4">
+    <section aria-label="Suggested changes" className="rounded-[1.1rem] border border-line bg-night-2 p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="label">{lost ? "not kept · ask again to get these back" : pending.length ? "suggested · nothing is saved until you tap save" : "suggested changes"}</p>
         {ready && pending.length > 1 && (
-          <button type="button" className={saveAllBtn} disabled={busy.length > 0} onClick={() => save(pending.map((c) => c.id))}>
+          <button type="button" className={saveAllBtn} disabled={busy.length > 0} onClick={() => onSave(pending.map((c) => c.id))}>
             Save all {pending.length}
           </button>
         )}
       </div>
       <ul className="mt-2 flex flex-col">
         {changes.map((c) => {
-          const s = statusOf(c);
           const working = busy.includes(c.id);
           return (
-            <li key={c.id} className={`drop-in flex flex-col gap-2 border-t border-line py-3 first:border-0 ${s === "skipped" ? "opacity-50" : ""}`}>
+            <li key={c.id} className={`drop-in flex flex-col gap-2 border-t border-line py-3 first:border-0 ${c.status === "skipped" ? "opacity-50" : ""}`}>
               <Row change={c} currency={currency} today={today} />
-              {c.warning && s === "pending" && <p className="text-[.85rem] text-accent">{c.warning}</p>}
+              {c.warning && c.status === "pending" && <p className="text-[.85rem] text-accent">{c.warning}</p>}
               {errors[c.id] && <p className="text-[.85rem] text-accent">{errors[c.id]}</p>}
               <div className="flex items-center justify-end gap-2">
-                {s === "pending" ? (
-                  ready && !lost ? (
+                {c.status === "pending" ? (
+                  ready ? (
                     <>
-                      <button type="button" className={btn} disabled={working} onClick={() => skip(c.id)}>
+                      <button type="button" className={btn} disabled={working} onClick={() => onSkip(c.id)}>
                         skip
                       </button>
-                      <button type="button" className={btn} disabled={working} onClick={() => save([c.id])}>
+                      <button type="button" className={btn} disabled={working} onClick={() => onSave([c.id])}>
                         {working ? "saving…" : c.kind.startsWith("delete") ? "delete" : "save"}
                       </button>
                     </>
                   ) : null
                 ) : (
-                  <span className={badge}>{s}</span>
+                  <span className={badge}>{c.status}</span>
                 )}
               </div>
             </li>

@@ -36,6 +36,9 @@ export const messages = pgTable(
     data: jsonb("data").$type<string[]>().notNull().default([]),
     // How many pictures came with a user message. The pictures go to the model for that turn only and are not kept.
     images: integer("images").notNull().default(0),
+    // The views drawn under an assistant reply, as the A2UI messages the chat got (layout, and the data they show).
+    // Replayed when the chat is opened again. Suggested changes are not here: they are drawn from assistant_changes.
+    ui: jsonb("ui").$type<({ version: "1.0" } & Record<string, unknown>)[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

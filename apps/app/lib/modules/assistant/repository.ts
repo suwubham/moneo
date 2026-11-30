@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { Conn } from "@/lib/db";
-import { type ChangeStatus, type MessageRole, assistantChanges, conversations, messages } from "./schema";
+import { type ChangeStatus, assistantChanges, conversations, messages } from "./schema";
 
 export function listConversations(c: Conn, userId: string, limit = 50) {
   return c
@@ -53,7 +53,7 @@ export async function lastMessages(c: Conn, conversationId: string, limit: numbe
 
 export async function insertMessage(
   c: Conn,
-  row: { conversationId: string; userId: string; role: MessageRole; content: string; tools?: string[]; data?: string[]; images?: number },
+  row: Pick<typeof messages.$inferInsert, "conversationId" | "userId" | "role" | "content" | "tools" | "data" | "images" | "ui">,
 ) {
   const [saved] = await c.insert(messages).values(row).returning();
   return saved;

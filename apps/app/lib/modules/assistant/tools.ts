@@ -18,6 +18,7 @@ import {
   suggestTransactionDeletes,
   suggestTransactionEdits,
 } from "./changes";
+import type { Emit, TurnViews } from "./views";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Date as YYYY-MM-DD");
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,15 +27,21 @@ const monthKey = z.string().regex(/^\d{4}-\d{2}$/).describe("Month as YYYY-MM");
 const sandboxFail = "The sandbox did not work just now. Try once more; if it fails again, answer without the file.";
 
 // Every tool closes over the signed-in user's id. The model never chooses whose data it reads.
+// With `views`, each data tool keeps what it found for show_view, and says under which view_data key.
 // With a sandbox for this turn, the data tools can also save their full result into it for make_files.
 // With `changes`, the suggest_* tools are added. They write nothing: each suggestion becomes a card the person saves or skips.
-export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnChanges) {
+export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnChanges, views?: TurnViews) {
+  const keep = (source: string, value: unknown) => {
+    const key = views?.add(source, value);
+    return key ? { view_data: key } : {};
+  };
+
   const save = box
     ? {
         save_to_sandbox: z
           .boolean()
           .optional()
-          .describe("Set true only when you want this data for a chart, report or widget made with make_files. The data is saved to the sandbox and you get a short summary instead of the rows."),
+          .describe("Set true only when make_files must work this data out further or turn it into a download. The data is saved to the sandbox and you get a short summary instead of the rows. A view does not need it."),
       }
     : {};
 
@@ -96,11 +103,25 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
         minAbs: a.min_amount,
         maxAbs: a.max_amount,
       };
+      // A view gets the same rows without their ids.
+      const forView = (rows: Awaited<ReturnType<typeof getTransactions>>, sum: unknown) =>
+        keep("search_transactions", {
+          totals: sum,
+          transactions: rows.map((t) => ({
+            date: t.occurredOn,
+            description: t.description,
+            amount: t.amount,
+            account: t.accountName,
+            category: t.categoryName ?? "Uncategorised",
+            note: t.note ?? undefined,
+          })),
+        });
       if (wantsSave(a)) {
         const [rows, sum] = await Promise.all([getTransactions(userId, filter, { limit: SANDBOX_ROWS, offset: 0 }), getTotals(userId, filter)]);
         return saved("search_transactions", a, sandboxTransactions(rows), rows.length, config?.signal, {
           totals: sum,
           capped: rows.length === SANDBOX_ROWS || undefined,
+          ...forView(rows, sum),
         });
       }
       const [rows, sum] = await Promise.all([
@@ -108,6 +129,7 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
         getTotals(userId, filter),
       ]);
       return JSON.stringify({
+        ...forView(rows, sum),
         totals: sum,
         shown: rows.length,
         transactions: rows.map((t) => ({
@@ -148,8 +170,9 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
   const spendingByCategory = tool(
     async (a, config) => {
       const rows = await getSpendingByCategory(userId, { start: a.from, end: a.to });
-      if (wantsSave(a)) return saved("spending_by_category", a, rows, rows.length, config?.signal);
-      return JSON.stringify(rows);
+      const view = keep("spending_by_category", rows);
+      if (wantsSave(a)) return saved("spending_by_category", a, rows, rows.length, config?.signal, view);
+      return JSON.stringify({ ...view, rows });
     },
     {
       name: "spending_by_category",
@@ -162,8 +185,9 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
     async (a, config) => {
       const month = a.month && isMonthKey(a.month) ? monthOf(a.month) : currentMonth();
       const rows = await getMonthlyFlow(userId, month, a.months ?? 6);
-      if (wantsSave(a)) return saved("monthly_cash_flow", a, rows, rows.length, config?.signal);
-      return JSON.stringify(rows);
+      const view = keep("monthly_cash_flow", rows);
+      if (wantsSave(a)) return saved("monthly_cash_flow", a, rows, rows.length, config?.signal, view);
+      return JSON.stringify({ ...view, rows });
     },
     {
       name: "monthly_cash_flow",
@@ -179,8 +203,13 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
         const { ratio, status } = statusOf(b);
         return { id: b.id, budget: b.name, kind: b.kind, limit: b.amount, spent: b.spent, used: `${Math.round(ratio * 100)}%`, status };
       });
-      if (wantsSave(a)) return saved("budget_status", a, rows, rows.length, config?.signal);
-      return JSON.stringify(rows);
+      // The view gets the budgets without ids.
+      const view = keep(
+        "budget_status",
+        rows.map((b) => ({ budget: b.budget, kind: b.kind, limit: b.limit, spent: b.spent, used: b.used, status: b.status })),
+      );
+      if (wantsSave(a)) return saved("budget_status", a, rows, rows.length, config?.signal, view);
+      return JSON.stringify({ ...view, rows });
     },
     {
       name: "budget_status",
@@ -190,13 +219,16 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
   );
 
   const reads = [listAccounts, listCategories, searchTransactions, spendingByCategory, cashFlow, budgetStatus];
-  const tools = changes ? [...reads, ...changeTools(userId, changes)] : reads;
+  const tools = [...reads, ...(changes ? changeTools(userId, changes) : []), ...(views ? [viewTool(views)] : [])];
   if (!box) return tools;
 
   const makeFiles = tool(
     async (a, config) => {
       try {
-        return (await box.run(a.code, config?.signal)).text;
+        const run = await box.run(a.code, config?.signal);
+        if (run.view === undefined) return run.text;
+        const key = views?.add("script", run.view);
+        return `${run.text}\n${key ? `out/view.json is kept as view_data ${key}.` : "out/view.json was not kept: too much data in this answer already."}`;
       } catch (err) {
         if (config?.signal?.aborted) throw err;
         log.error("sandbox run failed", undefined, err);
@@ -211,6 +243,28 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
   );
 
   return [...tools, makeFiles];
+}
+
+// Draws a view under the answer from data the other tools found. It reads only this turn's view_data and writes nothing.
+function viewTool(views: TurnViews) {
+  return tool(
+    async (a, config) => {
+      // LangGraph hands each tool a writer; what it writes goes straight to the chat as the view is drawn.
+      const writer = (config as { writer?: ((chunk: unknown) => void) | null }).writer;
+      const emit: Emit = (message) => writer?.({ ui: message });
+      return views.draw(a.brief, a.data, emit, config?.signal);
+    },
+    {
+      name: "show_view",
+      description:
+        "Show a small view under your answer (figures, a ranked list, a chart over time, budget meters, a table or a list of transactions), drawn from data the other tools already found. " +
+        "Pass the view_data keys from those tool results and a short brief of what to show. Call it once per answer, after the data tools.",
+      schema: z.object({
+        brief: z.string().min(1).max(600).describe("What the view should show and stress, in a sentence or two, e.g. 'October spending by category, biggest first, with the total'."),
+        data: z.array(z.string().max(60)).min(1).max(4).describe("view_data keys from earlier tool results in this answer"),
+      }),
+    },
+  );
 }
 
 const SUGGEST = " Nothing is saved: the person sees a card under your reply and taps Save or Skip on each one.";
@@ -295,56 +349,15 @@ function changeTools(userId: string, changes: TurnChanges) {
   return [addTransactions, editTransactions, deleteTransactions, saveAccount, deleteAccount];
 }
 
-const MAKE_FILES = `Run a Python 3.13 script in this chat's sandbox to make charts, reports and small interactive widgets the person can see and download.
+const MAKE_FILES = `Run a Python 3.13 script in this chat's sandbox, for maths the other tools cannot do and for files the person asked to download.
 - First get the data with the other tools and save_to_sandbox: true. Each call saves a file in data/ and tells you its path. Files saved earlier in this chat are listed in the instructions.
 - data/accounts.json and data/categories.json map ids to names ({id, name, kind}).
-- Saved transactions have date, amount, description (what the person typed, like "Ghar Kharcha"), note, account, category and budget names, and their ids. A row about one transaction is labelled with its description, with the category and date as small context; never use the category in its place.
-- Write results to out/: .html for a chart or widget, .csv or .json for a report. At most 3 files, 2 MB each, with plain names like spending.html.
+- Saved transactions have date, amount, description (what the person typed, like "Ghar Kharcha"), note, account, category and budget names, and their ids.
 - Only the standard library is installed (json, csv, statistics, datetime, decimal). There is no internet.
-- Amounts are strings. Use decimal.Decimal for sums, never float. Show money in whole units with thousands separators and no decimals (NPR 45,000, never 45,000.00): round half up with quantize(Decimal("1"), ROUND_HALF_UP), then format with f"{value:,}". Percentages get at most one decimal.
-- Put the numbers into the page from the data, never type them in by hand. Label axes and give every chart a title.
+- Amounts are strings. Use decimal.Decimal for sums, never float, and write amounts back as strings like "45000.00".
 - You never see the rows or the files, only stdout and errors (cut at 2000 characters). Print the totals and key figures you will mention, one per line.
 
-How an .html file is shown:
-- Inline in the chat, right under your answer, with no frame around it: it is part of your reply. It is 300 to 750 px wide (phones are narrow) and grows to the page's full height, so it must never scroll: no fixed heights, no vh units, no position: fixed, no wide fixed-width content.
-- Write only what goes in <body>; do not write <html>, <head> or <!doctype>. The page already has the app's background and text colour and the styles below. It has no padding: it lines up with your text, so do not add an outer margin or wrap everything in one big .card.
-- One self-contained page: inline <style> and <script>, charts drawn with inline SVG. No external scripts, fonts, images or requests; they are blocked.
-- SVG: always a viewBox and no width or height attributes, so it scales to the card. Make the viewBox about 400 wide, so its 11 to 13 unit text stays readable when a phone shrinks it, and leave room for axis labels inside it. Use SVG for things over time (columns, lines); for a ranked list (categories, merchants, accounts) use .bars rows instead, which reflow on phones.
-- Keep it short: at most 8 rows in a list or table, with the rest summed as "Other". Tables have at most 3 columns, numbers right-aligned.
-
-Ready-made classes (use them; add little CSS of your own):
-- Layout: .stack (vertical, 12 px gaps), .grid (cards that wrap side by side), .row (spread across one line, wraps on phones), .card (a raised panel).
-- Text: .title (a heading; wrap one word in <em> for the app's italic accent), .label (small mono caption, lower case), .big (a headline number), .soft (muted), .num (right-aligned figures), .chip (a small pill), .up (a good change), .down (a change to watch).
-- Bits: .meter with an <i> inside, its width set inline as a percent (a progress bar). .bars holds ranked rows: each row is a <div> with a name, a .num amount and a .meter under them (style the <i> with that row's colour). <table> is styled: put class="num" on number cells. <input type="range"> and <button> are styled.
-
-Colours and fonts (they follow the app's light and dark theme by themselves):
-- Only these variables, never a hex, rgb or named colour, and never set the variables yourself: var(--night) page, var(--night-2) and var(--night-3) surfaces, var(--line) borders, var(--ink) text, var(--ink-soft) muted text.
-- Data: var(--chart-in) for money in, var(--chart-out) for money out and spending, var(--cat-1) to var(--cat-8) for categories in that order, var(--steel) for a single neutral series. var(--accent) for one highlight only.
-- Fonts: var(--font-sans) for text, var(--font-mono) for labels, axes and small figures, var(--font-serif) italic for one accent word. Numbers use font-variant-numeric: tabular-nums.
-- Look: calm and sparse, like the app's own overview. Lower-case mono labels, big bold numbers, rounded bars (rx 3), thin var(--line) gridlines, no shadows, gradients, emoji or chart borders.
-
-For a simple answer, keep the view small: one .card with a .label, a .big number and a line of context (against last month, how many transactions), or a short .bars list. Bigger questions get a title, a .grid of figures and a chart.
-
-A sample to follow (numbers come from the data):
-<div class="stack">
-  <div class="row"><p class="title">Dining, <em>month by month</em></p><span class="chip">6 months</span></div>
-  <div class="grid">
-    <div class="card"><p class="label">this month</p><p class="big">$413</p><p class="label up">-12% on last month</p></div>
-    <div class="card"><p class="label">monthly average</p><p class="big">$468</p></div>
-  </div>
-  <div class="card"><p class="label">where it went</p>
-    <div class="bars">
-      <div><span>Groceries</span><span class="num">$612</span><div class="meter"><i style="width:100%;background:var(--cat-1)"></i></div></div>
-      <div><span>Transport</span><span class="num">$268</span><div class="meter"><i style="width:44%;background:var(--cat-2)"></i></div></div>
-    </div>
-  </div>
-  <div class="card"><p class="label">spent per month</p>
-    <svg viewBox="0 0 400 180" role="img" aria-label="Dining spending per month">
-      <line x1="32" y1="150" x2="396" y2="150" stroke="var(--line)"/>
-      <rect x="44" y="70" width="28" height="80" rx="3" fill="var(--chart-out)"/>
-      <text x="58" y="166" text-anchor="middle">may</text>
-    </svg>
-  </div>
-</div>
-
-Motion: small, transform and opacity only, about 250 ms. The page turns animation off for people who ask for reduced motion; do the same for any element.animate() call.`;
+What to write to out/:
+- view.json: figures the script worked out for a view (averages, totals per weekday, a comparison). A JSON object of figures and short lists with plain field names, like {"total": "41250.00", "by_weekday": [{"day": "mon", "spent": "5200.00"}]}. It is not shown as a file: you get a view_data key for it, to pass to show_view.
+- .csv or .json files only when the person asks for a download or a file: at most 3, 2 MB each, with plain names like spending.csv. They show under your answer with a download button.
+- Never write .html. Views are drawn with show_view.`;

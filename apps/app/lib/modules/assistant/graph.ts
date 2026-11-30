@@ -7,8 +7,10 @@ import type { TurnSandbox } from "@/lib/modules/files/service";
 import type { TurnChanges } from "./changes";
 import { systemPrompt } from "./prompts";
 import { financeTools } from "./tools";
+import type { TurnViews } from "./views";
 
-// agent ⇄ tools loop. With a sandbox, the tools can save data into it and make_files runs scripts there.
+// agent ⇄ tools loop. With views, show_view draws from what the data tools found.
+// With a sandbox, the tools can save data into it and make_files runs scripts there.
 export function buildAssistantGraph(ctx: {
   userId: string;
   currency: string;
@@ -16,8 +18,9 @@ export function buildAssistantGraph(ctx: {
   box?: TurnSandbox;
   saved?: string[];
   changes?: TurnChanges;
+  views?: TurnViews;
 }) {
-  const tools = financeTools(ctx.userId, ctx.box, ctx.changes);
+  const tools = financeTools(ctx.userId, ctx.box, ctx.changes, ctx.views);
   const model = chatModel().bindTools(tools);
   const system = new SystemMessage(systemPrompt(ctx));
 

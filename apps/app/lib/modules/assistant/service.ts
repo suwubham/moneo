@@ -10,9 +10,10 @@ import { GraphRecursionError } from "@langchain/langgraph";
 import { visibleText } from "@/lib/modules/ai/text";
 import { attachFiles } from "@/lib/modules/files/repository";
 import { type FileMeta, type TurnSandbox, getFilesFor, removeChatFiles } from "@/lib/modules/files/service";
-import type { ChangeView } from "./change-view";
 import { TurnChanges, changeRows, getChanges, historyNote, toView } from "./changes";
 import { buildAssistantGraph } from "./graph";
+import { CHANGES_SURFACE, type UiMessage, changesSurface, setData } from "./ui/catalog";
+import { TurnViews } from "./views";
 import {
   conversationIds,
   countUserMessagesSince,
@@ -52,7 +53,8 @@ export type ChatEvent =
   | { t: "text"; v: string }
   | { t: "tool"; name: string; state: "start" | "end" }
   | { t: "file"; file: FileMeta }
-  | { t: "change"; change: ChangeView }
+  // One A2UI message: a view being drawn, or the suggested-changes card.
+  | { t: "ui"; msg: UiMessage }
   | { t: "done"; messageId: string }
   | { t: "error"; error: { code: string; message: string } };
 
@@ -74,9 +76,14 @@ export async function getConversation(userId: string, id: string) {
     messages: messages.map((m) => ({
       ...m,
       files: files.filter((f) => f.messageId === m.id).map(({ id: fileId, name, kind, bytes }) => ({ id: fileId, name, kind, bytes })),
-      changes: changes.filter((c) => c.messageId === m.id).map(toView),
+      ui: withChanges(m.ui, changes.filter((c) => c.messageId === m.id).map(toView)),
     })),
   };
+}
+
+// A reply's views, then its suggested changes as they stand now (saved, skipped or still waiting).
+function withChanges(ui: UiMessage[], changes: ReturnType<typeof toView>[]) {
+  return changes.length ? [...ui, ...changesSurface(changes, "ready")] : ui;
 }
 
 export async function deleteConversation(userId: string, id: string) {
@@ -127,11 +134,19 @@ async function finishTurn(
   conversationId: string,
   content: string,
   tools: string[],
-  made: { data: string[]; fileIds: string[] },
+  made: { data: string[]; fileIds: string[]; ui: UiMessage[] },
   changes: TurnChanges,
 ) {
   return unitOfWork(async (tx) => {
-    const saved = await insertMessage(tx, { conversationId, userId, role: "assistant", content, tools, ...(made.data.length && { data: made.data }) });
+    const saved = await insertMessage(tx, {
+      conversationId,
+      userId,
+      role: "assistant",
+      content,
+      tools,
+      ...(made.data.length && { data: made.data }),
+      ...(made.ui.length && { ui: made.ui }),
+    });
     await attachFiles(tx, userId, made.fileIds, saved.id);
     await insertChanges(tx, changeRows(userId, saved.id, changes));
     await touchConversation(tx, conversationId);
@@ -151,7 +166,8 @@ export async function* streamReply(
   yield { t: "meta", conversationId: conversation.id, title: conversation.title };
 
   const changes = new TurnChanges();
-  const graph = buildAssistantGraph({ ...ctx, today: todayIso(), saved: turn.saved, changes });
+  const views = new TurnViews();
+  const graph = buildAssistantGraph({ ...ctx, today: todayIso(), saved: turn.saved, changes, views });
   let sent = 0;
   let shown = 0;
   const now = ask.images.length
@@ -168,8 +184,15 @@ export async function* streamReply(
   const tools: string[] = [];
   const started = Date.now();
   try {
-    const stream = await graph.stream({ messages: input }, { streamMode: "messages", recursionLimit: 16, signal });
-    for await (const [chunk, meta] of stream) {
+    // "messages" carries the answer's tokens; "custom" carries the views, message by message, while show_view draws them.
+    const stream = await graph.stream({ messages: input }, { streamMode: ["messages", "custom"], recursionLimit: 16, signal });
+    for await (const [mode, payload] of stream as AsyncIterable<[string, unknown]>) {
+      if (mode === "custom") {
+        const ui = (payload as { ui?: UiMessage }).ui;
+        if (ui) yield { t: "ui", msg: ui };
+        continue;
+      }
+      const [chunk, meta] = payload as [unknown, { langgraph_node?: string } | undefined];
       if (meta?.langgraph_node === "agent" && AIMessageChunk.isInstance(chunk)) {
         const calls = chunk.tool_calls?.length ? chunk.tool_calls : (chunk.tool_call_chunks ?? []);
         for (const call of calls) {
@@ -187,17 +210,23 @@ export async function* streamReply(
         yield { t: "tool", name: chunk.name ?? "tool", state: "end" };
         for (const file of ctx.box?.files.slice(sent) ?? []) yield { t: "file", file };
         sent = ctx.box?.files.length ?? 0;
-        for (const change of changes.views(shown)) yield { t: "change", change };
-        shown = changes.items.length;
+        // The first suggestion draws the card; later ones update its list.
+        if (changes.items.length > shown) {
+          const all = changes.views();
+          const msgs = shown === 0 ? changesSurface(all, "live") : [setData(CHANGES_SURFACE, "/changes", all)];
+          for (const msg of msgs) yield { t: "ui", msg };
+          shown = changes.items.length;
+        }
       }
     }
   } catch (err) {
     if (err instanceof GraphRecursionError) {
       log.warn("chat hit step limit", { ms: Date.now() - started, tools: tools.join(",") });
       // A view made before the limit still answers the question; say so rather than that nothing was found.
-      const note = ctx.box?.files.length
-        ? "The view below shows what I found."
-        : "I looked through your data but could not pin down an answer. Try asking a narrower question, like one month or one category.";
+      const note =
+        views.messages.length || ctx.box?.files.length
+          ? "The view below shows what I found."
+          : "I looked through your data but could not pin down an answer. Try asking a narrower question, like one month or one category.";
       text += (text ? "\n\n" : "") + note;
       yield { t: "text", v: (text === note ? "" : "\n\n") + note };
     } else if (signal.aborted) {
@@ -211,14 +240,27 @@ export async function* streamReply(
   // Files made before a failure are kept with a short note, so they still show in the chat.
   const fallback = changes.items.length
     ? "Here is what I would change. Check each one before you save it."
-    : ctx.box?.files.length
-      ? "I made the file below, but could not finish writing the answer."
-      : "";
+    : views.messages.length
+      ? "The view below shows what I found, but I could not finish writing the answer."
+      : ctx.box?.files.length
+        ? "I made the file below, but could not finish writing the answer."
+        : "";
   const content = text.trim() || (signal.aborted ? "(stopped)" : fallback);
   if (content) {
-    const made = { data: ctx.box?.data ?? [], fileIds: ctx.box?.files.map((f) => f.id) ?? [] };
+    const made = { data: ctx.box?.data ?? [], fileIds: ctx.box?.files.map((f) => f.id) ?? [], ui: views.messages };
     const saved = await finishTurn(ctx.userId, conversation.id, content, [...new Set(tools)], made, changes);
-    log.info("chat turn", { ms: Date.now() - started, tools: [...new Set(tools)].join(","), chars: content.length, images: ask.images.length, changes: changes.items.length });
-    if (!signal.aborted) yield { t: "done", messageId: saved.id };
+    log.info("chat turn", {
+      ms: Date.now() - started,
+      tools: [...new Set(tools)].join(","),
+      chars: content.length,
+      images: ask.images.length,
+      changes: changes.items.length,
+      ui: views.messages.length,
+    });
+    if (!signal.aborted) {
+      // Stored now, so the suggestions can be saved.
+      if (changes.items.length) yield { t: "ui", msg: setData(CHANGES_SURFACE, "/state", "ready") };
+      yield { t: "done", messageId: saved.id };
+    }
   }
 }
