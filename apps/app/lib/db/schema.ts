@@ -6,3 +6,4 @@ export * from "../modules/budgets/schema";
 export * from "../modules/assistant/schema";
 export * from "../modules/inbound/schema";
 export * from "../modules/files/schema";
+export * from "../modules/schedules/schema";

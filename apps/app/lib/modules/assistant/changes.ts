@@ -11,7 +11,10 @@ import { getPickedBudgets } from "@/lib/modules/budgets/service";
 import { getCategories } from "@/lib/modules/categories/service";
 import { findTransaction, listForMatching } from "@/lib/modules/transactions/repository";
 import { createTransaction, createTransfer, deleteTransaction, transactionInput, transferInput, updateTransaction } from "@/lib/modules/transactions/service";
-import { type AccountView, type ChangeView, type TransferView, type TxView, isTransferView } from "./change-view";
+import { repeatLabel } from "@/lib/modules/schedules/repeat";
+import { type RepeatUnit, type ScheduleKind } from "@/lib/modules/schedules/schema";
+import { createSchedule, getSchedules, scheduleInput } from "@/lib/modules/schedules/service";
+import { type AccountView, type ChangeView, type ScheduleView, type TransferView, type TxView, isScheduleView, isTransferView } from "./change-view";
 import { listChanges, lockChange, setChangeStatus } from "./repository";
 import type { AssistantChange, ChangeKind } from "./schema";
 import type { z } from "zod";
@@ -222,6 +225,83 @@ export async function suggestTransfers(userId: string, turn: TurnChanges, items:
   return { suggested: ok.length, problems, maybe_already_saved: maybeSaved };
 }
 
+export type NewSchedule = {
+  kind: ScheduleKind;
+  account_id: string;
+  to_account_id?: string;
+  category_id?: string;
+  amount: string;
+  description: string;
+  note?: string;
+  every: number;
+  unit: RepeatUnit;
+  next_date: string;
+  end_date?: string;
+  payments?: number;
+};
+
+// Payments that repeat: rent, a salary, a subscription, a monthly card payment. A saved schedule never adds anything by
+// itself; each payment shows as due on the overview and the person taps to add it.
+export async function suggestSchedules(userId: string, turn: TurnChanges, items: NewSchedule[]) {
+  const [l, existing] = await Promise.all([lists(userId), getSchedules(userId)]);
+  const problems: Problem[] = [];
+  let suggested = 0;
+
+  items.forEach((it, item) => {
+    const known = (id: string | undefined) => Boolean(id) && l.accounts.some((a) => a.id === id);
+    if (!known(it.account_id)) return problems.push({ item, problem: "Unknown account_id. Use an id from list_accounts." });
+    if (it.kind === "transfer" && !known(it.to_account_id)) return problems.push({ item, problem: "A transfer needs to_account_id, another id from list_accounts." });
+    const cat = it.kind === "transfer" ? undefined : pickCategory(l, it.category_id);
+    if (cat && "problem" in cat) return problems.push({ item, problem: cat.problem });
+    const catKind = cat?.id ? l.categories.find((c) => c.id === cat.id)?.kind : null;
+    if (catKind && catKind !== (it.kind === "in" ? "income" : "expense")) {
+      return problems.push({ item, problem: `That category is for ${catKind}. Use one of kind ${it.kind === "in" ? "income" : "expense"}, or leave it out.` });
+    }
+    const parsed = scheduleInput.safeParse({
+      kind: it.kind,
+      accountId: it.account_id,
+      toAccountId: it.to_account_id ?? null,
+      categoryId: cat?.id ?? null,
+      amount: String(it.amount),
+      description: it.description,
+      note: it.note ?? null,
+      every: it.every,
+      unit: it.unit,
+      nextOn: it.next_date,
+      endOn: it.end_date ?? null,
+      remaining: it.payments ?? null,
+    });
+    if (!parsed.success) return problems.push({ item, problem: issues(parsed.error) });
+    const v = parsed.data;
+    const sameAs = (p: { kind: string; accountId: string; amount: string; description: string }) =>
+      p.kind === v.kind && p.accountId === v.accountId && same(p.amount, v.amount) && p.description.trim().toLowerCase() === v.description.toLowerCase();
+    if (turn.items.some((p) => p.kind === "add_schedule" && sameAs(p.input as typeof v))) return problems.push({ item, problem: "Already suggested in this reply." });
+    const twin = existing.find((e) => e.nextOn && sameAs(e));
+
+    const view: ScheduleView = {
+      description: v.description,
+      kind: v.kind,
+      amount: plainDecimal(v.amount),
+      account: nameOf(l.accounts, v.accountId) ?? "?",
+      to: nameOf(l.accounts, v.toAccountId),
+      category: nameOf(l.categories, v.categoryId),
+      repeat: repeatLabel(v.every, v.unit),
+      next: v.nextOn,
+      ends: v.endOn ? `until ${v.endOn}` : v.remaining ? `${v.remaining} payment${v.remaining === 1 ? "" : "s"}` : null,
+    };
+    turn.items.push({
+      id: randomUUID(),
+      kind: "add_schedule",
+      targetId: null,
+      input: v,
+      view: { after: view, ...(twin && { warning: `You already have this scheduled: ${twin.description}, next on ${twin.nextOn}.` }) },
+      targetUpdatedAt: null,
+    });
+    suggested++;
+  });
+  return { suggested, problems };
+}
+
 export type TxEdit = {
   id: string;
   account_id?: string;
@@ -409,7 +489,9 @@ export function historyNote(rows: AssistantChange[]) {
   const lines = rows.slice(0, 40).map((r) => {
     const v = toView(r);
     const what = (v.after ?? v.before)!;
-    const label = isTransferView(what)
+    const label = isScheduleView(what)
+      ? `${what.description} ${what.kind} ${what.amount} ${what.repeat} from ${what.next} in ${what.account}${what.to ? ` to ${what.to}` : ""}`
+      : isTransferView(what)
       ? `${what.description} ${what.amount} on ${what.date} from ${what.from} to ${what.to}`
       : "description" in what
         ? `${what.description} ${what.amount} on ${what.date} in ${what.account}`
@@ -451,6 +533,9 @@ export async function saveChange(userId: string, id: string) {
         break;
       case "add_transfer":
         await createTransfer(userId, parseStored(transferInput, ch.input), tx);
+        break;
+      case "add_schedule":
+        await createSchedule(userId, parseStored(scheduleInput, ch.input), tx);
         break;
       case "add_account":
         await createAccount(userId, parseStored(accountInput, ch.input), tx);

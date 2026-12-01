@@ -3,7 +3,7 @@
 import { dayLabel } from "@/lib/core/dates";
 import { formatMoney, toNumber } from "@/lib/core/money";
 import { isOwed, kindLabels } from "@/lib/modules/accounts/constants";
-import { type AccountView, type ChangeView, type TransferView, type TxView, isTransferView } from "@/lib/modules/assistant/change-view";
+import { type AccountView, type ChangeView, type ScheduleView, type TransferView, type TxView, isScheduleView, isTransferView } from "@/lib/modules/assistant/change-view";
 import type { ChangesData } from "@/lib/modules/assistant/ui/catalog";
 import { badge, btn } from "../../_components/styles";
 
@@ -12,6 +12,7 @@ const verbs: Record<ChangeView["kind"], string> = {
   edit_transaction: "change",
   delete_transaction: "delete",
   add_transfer: "transfer",
+  add_schedule: "schedule",
   add_account: "new account",
   edit_account: "change account",
   delete_account: "delete account",
@@ -88,7 +89,9 @@ function Row({ change, currency, today }: { change: ChangeView; currency: string
   return (
     <div className="flex items-start gap-3">
       <span className={`${badge} mt-0.5`}>{verbs[change.kind]}</span>
-      {isTransferView(now) ? (
+      {isScheduleView(now) ? (
+        <ScheduleLine s={now} currency={currency} today={today} />
+      ) : isTransferView(now) ? (
         <TransferLine t={now} currency={currency} today={today} />
       ) : "description" in now ? (
         <TxLine tx={now} was={was as TxView | null} currency={currency} today={today} gone={!change.after} />
@@ -140,6 +143,23 @@ function TransferLine({ t, currency, today }: { t: TransferView; currency: strin
         {t.note && <p className="mt-0.5 truncate text-[.85rem] text-ink-soft">{t.note}</p>}
       </div>
       <span className="shrink-0 font-semibold tabular-nums">{formatMoney(toNumber(t.amount), currency)}</span>
+    </div>
+  );
+}
+
+// Repeats from its first date. Nothing is added until each payment is due and the person taps add.
+function ScheduleLine({ s, currency, today }: { s: ScheduleView; currency: string; today: string }) {
+  const n = toNumber(s.amount);
+  const where = s.kind === "transfer" ? `${s.account} → ${s.to ?? "?"}` : [s.account, s.category ?? "no category"].join(" · ");
+  return (
+    <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="truncate font-semibold">{s.description}</p>
+        <p className="label mt-0.5">{[s.repeat, `from ${dayLabel(s.next, today).toLowerCase()}`, s.ends, where].filter(Boolean).join(" · ")}</p>
+      </div>
+      <span className={`shrink-0 font-semibold tabular-nums ${s.kind === "in" ? "text-steel" : ""}`}>
+        {formatMoney(s.kind === "out" ? -n : n, currency, { sign: s.kind === "in" })}
+      </span>
     </div>
   );
 }

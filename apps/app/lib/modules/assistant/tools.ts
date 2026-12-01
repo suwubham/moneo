@@ -1,12 +1,15 @@
 import "server-only";
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
-import { currentMonth, isMonthKey, monthOf } from "@/lib/core/dates";
+import { currentMonth, isMonthKey, monthOf, todayIso } from "@/lib/core/dates";
 import { getAccounts } from "@/lib/modules/accounts/service";
 import { getBudgetProgress, statusOf } from "@/lib/modules/budgets/service";
 import { getCategories } from "@/lib/modules/categories/service";
 import { getCategoryTrend, getFlowTotals, getMonthlyFlow, getSpendingByCategory } from "@/lib/modules/reports/service";
 import { getTotals, getTransactions } from "@/lib/modules/transactions/service";
+import { repeatLabel } from "@/lib/modules/schedules/repeat";
+import { repeatUnits, scheduleKinds } from "@/lib/modules/schedules/schema";
+import { getDueSchedules, getSchedules } from "@/lib/modules/schedules/service";
 import { log } from "@/lib/core/log";
 import { SANDBOX_ROWS, type TurnSandbox, sandboxTransactions } from "@/lib/modules/files/service";
 import { accountKinds } from "@/lib/modules/accounts/constants";
@@ -16,6 +19,7 @@ import {
   suggestAccountDelete,
   suggestNewTransactions,
   suggestTransactionDeletes,
+  suggestSchedules,
   suggestTransactionEdits,
   suggestTransfers,
 } from "./changes";
@@ -238,7 +242,40 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
     },
   );
 
-  const reads = [listAccounts, listCategories, searchTransactions, spendingByCategory, cashFlow, categoryTrend, budgetStatus];
+  const listScheduled = tool(
+    async (a) => {
+      const today = todayIso();
+      const rows = a.due_within_days != null ? await getDueSchedules(userId, today, a.due_within_days) : await getSchedules(userId);
+      const out = rows.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        description: r.description,
+        amount: r.amount,
+        account: r.accountName,
+        to_account: r.toAccountName ?? undefined,
+        category: r.categoryName ?? undefined,
+        repeats: repeatLabel(r.every, r.unit),
+        next_date: r.nextOn,
+        late: r.nextOn && r.nextOn < today ? true : undefined,
+        payments_left: r.remaining ?? undefined,
+        end_date: r.endOn ?? undefined,
+        maybe_already_saved: "maybeSaved" in r && r.maybeSaved ? r.maybeSaved : undefined,
+      }));
+      const view = keep("list_scheduled", out.map(({ id, ...rest }) => (void id, rest)));
+      return JSON.stringify({ ...view, today, scheduled: out });
+    },
+    {
+      name: "list_scheduled",
+      description:
+        "The person's scheduled payments: bills, salary, subscriptions and regular transfers, with how often they repeat and their next date. " +
+        "kind is out (money out), in (money in) or transfer; amounts are positive. next_date null means it has ended. " +
+        "With due_within_days, only payments due by then, late ones included, oldest first; maybe_already_saved names a transaction that may already be this payment. " +
+        "A schedule adds nothing by itself: the person taps add on each due payment on their overview.",
+      schema: z.object({ due_within_days: z.number().int().min(0).max(366).optional().describe("Only payments due within this many days from today, e.g. 7 for this week") }),
+    },
+  );
+
+  const reads = [listAccounts, listCategories, searchTransactions, spendingByCategory, cashFlow, categoryTrend, budgetStatus, listScheduled];
   const tools = [...reads, ...(changes ? changeTools(userId, changes) : []), ...(views ? [viewTool(views)] : [])];
   if (!box) return tools;
 
@@ -341,6 +378,35 @@ function changeTools(userId: string, changes: TurnChanges) {
     }),
   });
 
+  const addSchedules = tool(async (a) => JSON.stringify(await suggestSchedules(userId, changes, a.schedules)), {
+    name: "suggest_schedules",
+    description:
+      "Suggest payments that repeat: rent, a salary, a subscription, a loan or card payment, a monthly move to savings. " +
+      "A saved schedule adds nothing by itself; each payment shows as due and the person taps add. Check list_scheduled first so you do not suggest one they have." +
+      SUGGEST,
+    schema: z.object({
+      schedules: z
+        .array(
+          z.object({
+            kind: z.enum(scheduleKinds).describe("out = money out (a bill, rent); in = money in (salary); transfer = between two of their own accounts"),
+            account_id: z.string().describe("Account id from list_accounts the money leaves (out, transfer) or arrives in (in)"),
+            to_account_id: z.string().optional().describe("For a transfer only: the account id it goes to"),
+            category_id: z.string().optional().describe("Category id from list_categories (expense for out, income for in); leave out for a transfer or if unsure"),
+            amount: amountText,
+            description: z.string().max(140).describe("Short name the way the person would write it, e.g. 'Rent' or 'Netflix'"),
+            note: z.string().max(500).optional(),
+            every: z.number().int().min(1).max(366).describe("Repeats every this many units: 1 with month is monthly, 2 with week is fortnightly"),
+            unit: z.enum(repeatUnits),
+            next_date: day.describe("The next payment's date, YYYY-MM-DD. Later repeats count from this day"),
+            end_date: day.optional().describe("Only if it stops: the last date a payment can fall on"),
+            payments: z.number().int().min(1).max(1000).optional().describe("Only if it stops after a number of payments, counting the next one"),
+          }),
+        )
+        .min(1)
+        .max(20),
+    }),
+  });
+
   const editTransactions = tool(async (a) => JSON.stringify(await suggestTransactionEdits(userId, changes, a.edits)), {
     name: "suggest_transaction_edits",
     description: "Suggest changes to existing transactions. Give the id from search_transactions and only the fields that change." + SUGGEST,
@@ -390,7 +456,7 @@ function changeTools(userId: string, changes: TurnChanges) {
     schema: z.object({ id: z.string() }),
   });
 
-  return [addTransactions, addTransfers, editTransactions, deleteTransactions, saveAccount, deleteAccount];
+  return [addTransactions, addTransfers, addSchedules, editTransactions, deleteTransactions, saveAccount, deleteAccount];
 }
 
 const MAKE_FILES = `Run a Python 3.13 script in this chat's sandbox, for maths the other tools cannot do and for files the person asked to download.

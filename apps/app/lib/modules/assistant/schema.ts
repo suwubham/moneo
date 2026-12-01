@@ -47,7 +47,7 @@ export const messages = pgTable(
   ],
 );
 
-export const changeKinds = ["add_transaction", "edit_transaction", "delete_transaction", "add_transfer", "add_account", "edit_account", "delete_account"] as const;
+export const changeKinds = ["add_transaction", "edit_transaction", "delete_transaction", "add_transfer", "add_schedule", "add_account", "edit_account", "delete_account"] as const;
 export type ChangeKind = (typeof changeKinds)[number];
 
 export const changeStatuses = ["pending", "saved", "skipped"] as const;

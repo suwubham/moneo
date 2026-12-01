@@ -18,10 +18,12 @@ import {
   suggestAccount,
   suggestAccountDelete,
   suggestNewTransactions,
+  suggestSchedules,
   suggestTransactionDeletes,
   suggestTransactionEdits,
   suggestTransfers,
 } from "./changes";
+import { getSchedules } from "@/lib/modules/schedules/service";
 
 const hasDb = Boolean(process.env.DATABASE_URL || process.env.APP_DATABASE_URL);
 
@@ -184,6 +186,41 @@ describe("suggested changes against Postgres", { skip: !hasDb && "no DATABASE_UR
     const dup = await suggestTransfers(me, again, [{ from_account_id: account, to_account_id: savings, amount: "2000", date: "2026-10-21", description: "Savings" }]);
     assert.equal(dup.maybe_already_saved.length, 1);
     assert.match(again.items[0].view.warning ?? "", /already/);
+  });
+
+    test("a schedule is checked, shown as a card, and saved without adding any transaction", async () => {
+    const salary = (await getCategories(me)).find((c) => c.kind === "income")!;
+    const rent = (await getCategories(me)).find((c) => c.kind === "expense")!;
+    const before = (await getTransactions(me, {})).length;
+    const turn = new TurnChanges();
+    const res = await suggestSchedules(me, turn, [
+      { kind: "in", account_id: account, category_id: salary.id, amount: "80,000", description: "Salary", every: 1, unit: "month", next_date: "2026-11-30" },
+      { kind: "out", account_id: account, category_id: salary.id, amount: "20", description: "Wrong kind", every: 1, unit: "month", next_date: "2026-11-30" },
+      { kind: "transfer", account_id: account, amount: "20", description: "No other side", every: 1, unit: "month", next_date: "2026-11-30" },
+      { kind: "out", account_id: otherAccount, category_id: rent.id, amount: "20", description: "Not mine", every: 1, unit: "month", next_date: "2026-11-30" },
+    ]);
+    assert.equal(res.suggested, 1);
+    assert.deepEqual(res.problems.map((p) => p.item), [1, 2, 3]);
+    assert.deepEqual(turn.items[0].view.after, {
+      description: "Salary",
+      kind: "in",
+      amount: "80000",
+      account: "Everyday",
+      to: null,
+      category: salary.name,
+      repeat: "every month",
+      next: "2026-11-30",
+      ends: null,
+    });
+    const [id] = await store(me, turn);
+    await saveChange(me, id);
+    const [saved] = (await getSchedules(me)).filter((s) => s.description === "Salary");
+    assert.equal(saved.nextOn, "2026-11-30");
+    assert.equal((await getTransactions(me, {})).length, before);
+
+    const again = new TurnChanges();
+    await suggestSchedules(me, again, [{ kind: "in", account_id: account, amount: "80000", description: "salary", every: 1, unit: "month", next_date: "2026-12-30" }]);
+    assert.match(again.items[0].view.warning ?? "", /already have this scheduled/);
   });
 
     test("accounts can be added, changed and deleted, and the list is checked", async () => {

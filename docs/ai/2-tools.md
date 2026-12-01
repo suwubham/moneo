@@ -2,7 +2,7 @@
 
 A tool is a small lookup the AI can ask Moneo to run. The AI never touches the database. It asks for a tool by name with some inputs, Moneo runs it, and Moneo hands back the result as JSON text. [Page 1](1-chat-assistant.md) shows where this fits in the loop.
 
-All six tools live in `apps/app/lib/modules/assistant/tools.ts`. They are all read-only.
+The read tools live in `apps/app/lib/modules/assistant/tools.ts`. They are all read-only.
 
 ## How a tool is made
 
@@ -40,7 +40,7 @@ export function financeTools(userId: string) {
 
 The tools are made fresh for each chat turn, inside a function that is given your user id. Each tool uses that `userId` directly. None of the schemas has a user id input. So even if Gemini were tricked, it has no way to ask for someone else's data.
 
-## The six tools
+## The read tools
 
 The examples continue from page 1: today is 2026-10-23, the currency is NPR, and the numbers are made up.
 
@@ -132,6 +132,18 @@ Returns each budget with its limit for that month, what was spent, the percentag
 ```
 
 The status comes from `statusOf` (`apps/app/lib/modules/budgets/service.ts:37-41`): over 100% is `over`, 80% or more is `close`, below that is `fine`. The limit is the one that applied in that month, so a limit you raised later does not change how an old month reads.
+
+### list_scheduled
+
+Input: `due_within_days` (optional). Without it, every scheduled payment; with it, only the ones due by today plus that many days, late ones included.
+
+Returns each schedule with its kind (`out`, `in` or `transfer`), a positive amount, the accounts, category, how often it repeats and its next date (null once it has ended). Due ones also carry `maybe_already_saved` when a transaction for the same money is already in the account near that date, like one a forwarded bank email added:
+
+```json
+{ "today": "2026-10-23", "scheduled": [{ "kind": "out", "description": "Rent", "amount": "25000.00", "account": "Everyday", "category": "Housing", "repeats": "every month", "next_date": "2026-10-20", "late": true }] }
+```
+
+A schedule never adds anything by itself. The person taps add (or skip) on each due payment on the overview, so the assistant can only list schedules and suggest new ones with `suggest_schedules`.
 
 ## Adding a new tool
 

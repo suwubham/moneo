@@ -44,6 +44,7 @@ export default function Privacy() {
             <li className={li}>account names, types and opening balances</li>
             <li className={li}>transactions: amount, date, description, category and any note</li>
             <li className={li}>budgets (with the limits they had in past months) and categories</li>
+            <li className={li}>scheduled payments: amount, description, accounts, category, note, and how often they repeat</li>
             <li className={li}>your chats with the assistant</li>
             <li className={li}>a few settings, like your currency</li>
           </ul>
@@ -88,7 +89,7 @@ export default function Privacy() {
             pictures; we only keep a note that a message had them.
           </p>
           <p className={p}>
-            The assistant can suggest new, changed or deleted transactions and accounts. We keep each suggestion with the chat,
+            The assistant can suggest new, changed or deleted transactions and accounts, transfers and scheduled payments. We keep each suggestion with the chat,
             and it changes nothing until you tap Save on it.
           </p>
           <p className={p}>
@@ -114,7 +115,7 @@ export default function Privacy() {
 
           <h2 className={h2}>Deleting your data</h2>
           <p className={p}>
-            You can delete your data from Settings in the app. That removes your accounts, transactions, budgets,
+            You can delete your data from Settings in the app. That removes your accounts, transactions, scheduled payments, budgets,
             categories, chats and what we read from bank emails from our database.
           </p>
 

@@ -10,6 +10,7 @@ import { getAccounts } from "@/lib/modules/accounts/service";
 import { getBudgetHistory, getBudgetProgress, getPickedBudgets, statusOf } from "@/lib/modules/budgets/service";
 import { getCategories } from "@/lib/modules/categories/service";
 import { getBalanceHistory, getMonthlyFlow, getSpendingByCategory, getSpendingPace } from "@/lib/modules/reports/service";
+import { getDueSchedules } from "@/lib/modules/schedules/service";
 import { getTransactions } from "@/lib/modules/transactions/service";
 import { CategoryIcon } from "../_components/category-icon";
 import { FlowChart, MiniColumns, MiniTrend, PaceChart } from "../_components/charts";
@@ -25,6 +26,8 @@ import { NewAccountButton } from "./accounts/account-drawers";
 import { BudgetPeek } from "./budget-peek";
 import { MonthRead } from "./month-read";
 import { RecentList } from "./recent-list";
+import { DueList } from "./transactions/scheduled/schedule-ui";
+import { toDueItem } from "./transactions/scheduled/shape";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -91,7 +94,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
   // keeps the same six on screen (and this month one tap away). One month more is read for the comparison.
   const windowEnd = shiftMonth(currentMonth().key, -6 * Math.floor(monthsBetween(key, currentMonth().key) / 6));
 
-  const [accounts, flow, top, budgets, recent, pace, historyOf, categories, picked] = await Promise.all([
+  const [accounts, flow, top, budgets, recent, pace, historyOf, categories, picked, due] = await Promise.all([
     getAccounts(profile.id),
     getMonthlyFlow(profile.id, windowEnd, 7),
     getSpendingByCategory(profile.id, month, 6),
@@ -101,6 +104,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
     getBudgetHistory(profile.id, month, 6),
     getCategories(profile.id),
     getPickedBudgets(profile.id),
+    getDueSchedules(profile.id, today),
   ]);
 
   if (accounts.length === 0) {
@@ -226,6 +230,20 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
             </p>
           </div>
         </Link>
+
+        {isNow && due.length > 0 && (
+          <section style={{ "--i": 3 } as React.CSSProperties} className={`${tile} col-span-6 flex flex-col gap-4 lg:col-span-12`} aria-labelledby="due">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="due" className="label">
+                scheduled · due now and this week
+              </h2>
+              <Link href="/transactions/scheduled" className="label inline-flex items-center gap-1 hover:text-ink">
+                all scheduled <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+            </div>
+            <DueList items={due.map(toDueItem)} currency={cur} today={today} />
+          </section>
+        )}
 
         <section style={{ "--i": 3 } as React.CSSProperties} className={`${tile} col-span-6 flex flex-col gap-4 lg:col-span-7`} aria-labelledby="flow">
           <div className="flex items-baseline justify-between gap-3">
