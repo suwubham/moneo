@@ -16,7 +16,7 @@ const types: [Values["type"], string][] = [
   ["transfer", "transfers"],
 ];
 
-// Filters apply as you pick them; typed ones (search, amounts) wait for a pause. The list keeps its place while it reloads.
+// Typed filters (search, amounts) wait for a pause; the list keeps its place while it reloads.
 export function FilterBar({
   base,
   values,
@@ -57,7 +57,6 @@ export function FilterBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, min, max]);
 
-  // "/" jumps to search from anywhere on the page.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;

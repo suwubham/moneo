@@ -17,7 +17,6 @@
   --clerk-color-ring: var(--frost);
 }
 
-/* Loading boxes hand over to real content: the skeleton drops away, the content rises in. */
 ::view-transition-old(.slide-down) {
   animation: 150ms var(--ease-soft) both vt-fade reverse, 150ms var(--ease-soft) both vt-slide reverse;
 }
@@ -36,7 +35,6 @@
 }
 
 @layer components {
-  /* Lists and tiles rise in one after another when a page opens. */
   .rise > * {
     animation: rise 0.6s var(--ease-soft) both;
     animation-delay: calc(min(var(--i, 0), 12) * 45ms);
@@ -45,7 +43,6 @@
     animation: rise 0.6s var(--ease-soft) both;
   }
 
-  /* A row floods with a soft wash from the left on hover. */
   .wash {
     position: relative;
     isolation: isolate;
@@ -65,7 +62,6 @@
     transform: scaleX(1);
   }
 
-  /* Clerk's card fades up once its script arrives, over our placeholder, instead of popping in. */
   .cl-rootBox {
     animation: rise 0.5s var(--ease-soft) both;
   }
@@ -166,7 +162,6 @@
   animation: none;
 }
 
-/* Charts: no text selection on double click, no tap flash, and a focus ring only for keyboard users. */
 .chart {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -192,8 +187,7 @@ dialog h2 {
   user-select: none;
 }
 
-/* Motion vocabulary (see AGENTS.md): ease-soft for things arriving, ease-snap for things sliding into place.
-   Quick ~120ms for presses, standard ~250ms for popovers and indicators, slow ~450ms for drawers and reveals. */
+/* Motion vocabulary: see AGENTS.md. */
 @keyframes pop {
   from {
     opacity: 0;
@@ -244,7 +238,6 @@ dialog h2 {
 }
 
 @layer components {
-  /* Popovers grow from the button that opened them; on phones the range calendar rises as a sheet. */
   .pop {
     transform-origin: top left;
     animation: pop 0.22s var(--ease-soft) both;
@@ -255,7 +248,6 @@ dialog h2 {
       animation-duration: 0.32s;
     }
   }
-  /* Progress fills grow from empty to their value when they first appear. */
   .grow-x {
     animation: grow-x 0.8s var(--ease-snap) 0.15s both;
   }
@@ -265,7 +257,7 @@ dialog h2 {
   .drop-in {
     animation: drop-in 0.2s var(--ease-soft) both;
   }
-  /* A drawer's contents arrive in reading order, after the panel lands. */
+  /* Starts after the panel lands. */
   .drawer-body > * > * {
     animation: rise 0.45s var(--ease-soft) both;
   }
@@ -276,28 +268,23 @@ dialog h2 {
   .drawer-body > * > *:nth-child(5) { animation-delay: 180ms; }
   .drawer-body > * > *:nth-child(6) { animation-delay: 210ms; }
   .drawer-body > * > *:nth-child(n + 7) { animation-delay: 240ms; }
-  /* An assistant view's part fades up into the frame that held its place. Only 6px: it lands where the frame
-     already was, so a full rise would read as a jump. */
+  /* Only 6px: it lands where the frame already was, so a full rise would read as a jump. */
   .fill-in {
     animation: fill-in 0.45s var(--ease-soft) both;
   }
-  /* A figure's characters rise into place one after another. */
   .pop-digits > span {
     display: inline-block;
     white-space: pre;
     animation: fill-in 0.45s var(--ease-snap) both;
     animation-delay: calc(min(var(--i, 0), 14) * 28ms);
   }
-  /* A picked chip gives a small press-and-settle. */
   .chip-pick:has(input:checked) {
     animation: chip 0.24s var(--ease-soft);
   }
 }
 
-/* Slim scrollbars inside drawers and chip lists: red like the page's, and a scroller inside another one
-   (the category chips in a drawer) barely there. The page sets a scrollbar colour on html, and in Chrome any
-   inherited scrollbar-color turns off ::-webkit-scrollbar and brings back the wide bar with arrows, so it is
-   reset to auto here. Firefox has no ::-webkit-scrollbar and takes the thin standard bar instead. */
+/* html sets a scrollbar colour, and in Chrome any inherited scrollbar-color turns off ::-webkit-scrollbar
+   (bringing back the wide bar with arrows), so it is reset to auto. Firefox takes the thin standard bar instead. */
 .thin-scroll {
   scrollbar-color: auto;
 }

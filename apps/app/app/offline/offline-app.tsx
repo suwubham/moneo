@@ -23,7 +23,6 @@ function since(iso: string) {
   return ago.format(Math.round(mins / 1440), "day");
 }
 
-// What Moneo can show with no connection: the last copy this device saved, plus anything added since.
 export function OfflineApp() {
   const { ready, snapshot } = useSync();
   const [editing, setEditing] = useState<{ title: string; values: TxValues; key: number } | null>(null);

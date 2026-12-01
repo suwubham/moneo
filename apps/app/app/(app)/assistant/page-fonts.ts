@@ -1,6 +1,5 @@
-// The app's fonts for the pages the assistant makes. Those pages may load nothing from the network, so the
-// files this page already downloaded (next/font, see app/fonts.ts) go in as data: URLs, renamed to the names
-// lib/modules/files/html.ts gives them. Built once per visit; a failure only means the fallback fonts.
+// Pages the assistant makes may load nothing from the network, so the app's fonts go in as data: URLs, renamed to
+// the names lib/modules/files/html.ts gives them. A failure only means the fallback fonts.
 const FAMILIES = [
   ["--font-bricolage", "Moneo Sans"],
   ["--font-jetbrains", "Moneo Mono"],

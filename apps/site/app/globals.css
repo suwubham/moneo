@@ -2,7 +2,6 @@
 @source "../../../packages/ui/src";
 
 @layer components {
-  /* Headline letters rise from under a clipped row. */
   .split-row {
     display: block;
     overflow: hidden;
@@ -78,7 +77,7 @@
     color: color-mix(in srgb, var(--ink) 7%, transparent);
   }
 
-  /* The hero's demo tilts up into place as it scrolls in, then its charts draw (after .rv adds .in). */
+  /* Plays once the .rv reveal adds .in. */
   .peek {
     transform-origin: 50% 0;
   }
@@ -112,8 +111,7 @@
       animation: draw 1.6s var(--ease-soft) 0.3s both;
     }
 
-    /* "Type it like a text": a cover in the field's colour steps off the text one character at a time,
-       its edge the caret. At rest it sits past the end, so without motion the text just shows. */
+    /* At rest the cover sits past the end, so without motion the text just shows. */
     .in .typed-cover {
       animation: type 1.5s steps(29, end) 0.5s both;
     }
@@ -132,7 +130,6 @@
     transform: translateX(100%);
   }
 
-  /* A number or row that just changed settles in. */
   .tick {
     animation: tick 0.25s var(--ease-soft);
   }

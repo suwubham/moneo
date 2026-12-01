@@ -39,7 +39,6 @@ export async function insertAccount(
   c: Conn,
   row: { userId: string; name: string; kind: AccountKind; openingBalance: string; icon?: string | null; color?: string | null },
 ) {
-  // New accounts go to the end of the person's order.
   const [created] = await c
     .insert(accounts)
     .values({ ...row, position: sql`(select coalesce(max(${accounts.position}) + 1, 0) from ${accounts} where ${accounts.userId} = ${row.userId})` })

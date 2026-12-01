@@ -49,7 +49,7 @@ export async function getInbox(userId: string) {
   return { address: inbox ? addressOf(inbox.token) : null, hints, emails };
 }
 
-// Makes the person's address, or replaces it. Mail to the old one is then ignored.
+// Mail to the old address is then ignored.
 export async function newAddress(userId: string) {
   const inbox = await unitOfWork((tx) => upsertInbox(tx, userId, newToken()));
   return addressOf(inbox.token);
@@ -82,8 +82,7 @@ export async function deleteHint(userId: string, id: string) {
 
 export type ReceiveResult = "ignored" | "duplicate" | "added" | "review" | "unread" | "code";
 
-// One email from the Resend webhook. The model reads it with the person's hints; settleDraft checks its answer against
-// their own accounts and categories. A reading that passes is saved straight away, anything else waits for them.
+// A reading settleDraft passes is saved straight away; anything else waits for the person.
 export async function receiveEmail(emailId: string, recipients: string[]): Promise<ReceiveResult> {
   const tokens = [...new Set(recipients.map(localPart).filter((t): t is string => Boolean(t)))];
   const inbox = await findInboxByTokens(getDb(), tokens);
@@ -141,7 +140,6 @@ export const addFromEmailInput = z.object({
   description: z.string().trim().min(1, "Say what it was.").max(140),
 });
 
-// The person checked an email that was waiting, fixed what needed fixing, and added it.
 export async function addFromEmail(userId: string, id: string, input: z.infer<typeof addFromEmailInput>) {
   await unitOfWork(async (tx) => {
     const email = await findEmail(tx, userId, id);

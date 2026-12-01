@@ -4,12 +4,11 @@ import type { DueItem, ScheduleValues } from "./schedule-ui";
 
 // Plain functions, not in the "use client" file: the server page calls them while it renders.
 
-// "Bank → Visa" for a transfer, "Bank · Rent" otherwise.
 export function where(item: Pick<DueItem, "kind" | "account" | "to" | "category">) {
   return item.kind === "transfer" ? `${item.account} → ${item.to ?? "?"}` : [item.account, item.category ?? "no category"].join(" · ");
 }
 
-// What the due list and the rows need from a schedule, without ids of other people's things or timestamps.
+// No ids of other people's things, no timestamps.
 export function toDueItem(s: ScheduleRow | DueSchedule): DueItem {
   return {
     id: s.id,
@@ -24,7 +23,7 @@ export function toDueItem(s: ScheduleRow | DueSchedule): DueItem {
   };
 }
 
-// The edit form's starting values. An ended schedule starts again from today, with no end, if the person saves it.
+// An ended schedule starts again from today, with no end, if the person saves it.
 export function toValues(s: ScheduleRow, today: string): ScheduleValues {
   return {
     id: s.id,

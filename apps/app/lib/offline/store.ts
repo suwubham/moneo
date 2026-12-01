@@ -1,4 +1,4 @@
-// The device's copy of Moneo data, in IndexedDB. Browser only.
+// IndexedDB. Browser only.
 import type { Snapshot } from "@/lib/modules/sync/service";
 
 export type { Snapshot };

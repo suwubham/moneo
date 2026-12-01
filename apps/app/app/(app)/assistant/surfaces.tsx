@@ -10,13 +10,11 @@ import { ReplyLive, changesCatalog, viewCatalog } from "./views";
 
 type Processor = MessageProcessor<ReactCatalogComponent>;
 
-// Time between one part of a view landing and the next while a reply streams.
+// ms between one part of a view landing and the next while a reply streams.
 const PACE = 120;
 type Surface = SurfaceModel<ReactCatalogComponent>;
 
-// Draws one reply's surfaces (its views, then its suggested changes) from the A2UI messages it got, as they arrive.
-// `live`: the reply is still streaming, so frames for parts not written yet show.
-// `lost`: the reply stopped before it was stored, so its suggestions can no longer be saved.
+// `live`: still streaming, so frames show. `lost`: stopped before it was stored, so its suggestions can no longer be saved.
 export function ReplySurfaces({ messages, live = false, lost = false }: { messages: UiMessage[]; live?: boolean; lost?: boolean }) {
   const ref = useRef<Processor | null>(null);
   ref.current ??= new MessageProcessor([viewCatalog, changesCatalog] as never, (action) => onAction(ref.current!, action));
@@ -46,8 +44,7 @@ export function ReplySurfaces({ messages, live = false, lost = false }: { messag
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
     };
-    // While the reply streams, parts land one at a time, top-down, a beat apart: the model often hands over a
-    // whole view at once, and this is what makes it build. A stored reply, or someone who asked for less motion, gets it whole.
+    // Parts land a beat apart because the model often hands over a whole view at once; this is what makes it build.
     if (!live || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       stop();
       queue.current.splice(0).forEach(apply);

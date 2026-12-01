@@ -32,12 +32,11 @@ export const messages = pgTable(
     role: text("role", { enum: messageRoles }).notNull(),
     content: text("content").notNull(),
     tools: jsonb("tools").$type<string[]>().notNull().default([]),
-    // One line per data file this turn saved to the chat's sandbox, so later turns know what is there.
+    // One line per data file saved to the chat's sandbox, so later turns know what is there.
     data: jsonb("data").$type<string[]>().notNull().default([]),
-    // How many pictures came with a user message. The pictures go to the model for that turn only and are not kept.
+    // The pictures go to the model for that turn only and are not kept.
     images: integer("images").notNull().default(0),
-    // The views drawn under an assistant reply, as the A2UI messages the chat got (layout, and the data they show).
-    // Replayed when the chat is opened again. Suggested changes are not here: they are drawn from assistant_changes.
+    // Replayed when the chat is reopened. Suggested changes are not here: they come from assistant_changes.
     ui: jsonb("ui").$type<({ version: "1.0" } & Record<string, unknown>)[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -65,12 +64,12 @@ export const assistantChanges = pgTable(
       .notNull()
       .references(() => messages.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: changeKinds }).notNull(),
-    // The transaction or account it changes or deletes. Null for an add.
+    // Null for an add.
     targetId: uuid("target_id"),
-    // The checked input for the service call, and what the card shows (with the old values for an edit).
+    // Already checked; the view keeps the old values for an edit.
     input: jsonb("input").$type<Record<string, unknown>>().notNull().default({}),
     view: jsonb("view").$type<Record<string, unknown>>().notNull(),
-    // When the target was last changed as the suggestion was made. Saving stops if it changed since.
+    // Saving stops if the target changed after the suggestion was made.
     targetUpdatedAt: timestamp("target_updated_at", { withTimezone: true }),
     status: text("status", { enum: changeStatuses }).notNull().default("pending"),
     ...timestamps(),

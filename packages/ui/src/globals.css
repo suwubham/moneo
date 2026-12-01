@@ -191,7 +191,6 @@ body[data-scene="steel"] {
     -webkit-font-smoothing: antialiased;
     overflow-x: clip;
   }
-  /* Paper grain over everything. */
   body::before {
     content: "";
     position: fixed;
@@ -292,7 +291,6 @@ body[data-scene="steel"] {
     animation: pulse 1s steps(2, jump-none) infinite;
   }
 
-  /* Side drawer on a native <dialog>: slides in from the right, leaves faster. */
   .drawer {
     margin: 0 0 0 auto;
     height: 100dvh;
@@ -368,7 +366,6 @@ body[data-scene="steel"] {
   }
 }
 
-/* No per-element fades while the theme flips. */
 .theme-swap,
 .theme-swap *,
 .theme-swap *::before,

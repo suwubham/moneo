@@ -18,7 +18,6 @@ export const colorVar = (c: CategoryColor) => `var(--cat-${c})`;
 
 const sizes = { sm: "size-8 [&>svg]:size-4", md: "size-10 [&>svg]:size-[1.15rem]", lg: "size-12 [&>svg]:size-6" } as const;
 
-// A tinted disc with the category's icon. Uncategorised rows get a quiet dashed disc.
 export function CategoryIcon({
   category,
   size = "md",

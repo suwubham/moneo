@@ -28,7 +28,6 @@ describe("account and category order against Postgres", { skip: !hasDb && "no DA
     await reorderAccounts(me, [card.id, bank.id, cash.id]);
     assert.deepEqual((await getAccounts(me)).map((a) => a.name), ["Card", "Bank", "Cash"]);
 
-    // A new one goes to the end; editing does not move anything.
     await createAccount(me, { name: "Savings", kind: "savings", openingBalance: "0" });
     await updateAccount(me, bank.id, { name: "Bank", kind: "checking", openingBalance: "0", icon: "safe", color: "green" });
     const after = await getAccounts(me);
@@ -53,7 +52,6 @@ describe("account and category order against Postgres", { skip: !hasDb && "no DA
     const now = (await getCategories(me)).filter((c) => c.kind === "expense").map((c) => c.name);
     assert.deepEqual(now, [...spending].reverse().map((c) => c.name));
 
-    // A new category lands after the others in its group.
     await createCategory(me, { name: "Pets", kind: "expense" });
     assert.equal((await getCategories(me)).filter((c) => c.kind === "expense").at(-1)!.name, "Pets");
   });

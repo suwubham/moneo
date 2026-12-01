@@ -18,8 +18,7 @@ export function getFlowTotals(userId: string, range: { start: string; end: strin
 const cents = (v: string) => Math.round(Number(v) * 100);
 const fromCents = (c: number) => (c / 100).toFixed(2);
 
-// Each category's spending month by month, biggest over the whole span first, the tail summed as "Other".
-// The last month may still be running; `change` compares it with the month before, as a ratio (0.25 is 25% more).
+// The tail is summed as "Other". `change` is last month against the one before, as a ratio (0.25 is 25% more).
 export async function getCategoryTrend(userId: string, month: Month, months = 6, top = 8) {
   const first = shiftMonth(month.key, -(months - 1));
   const keys = Array.from({ length: months }, (_, i) => shiftMonth(first.key, i).key);
@@ -55,7 +54,6 @@ export async function getCategoryTrend(userId: string, month: Month, months = 6,
         thisMonth: fromCents(now),
         lastMonth: fromCents(before),
         change: before ? Math.round(((now - before) / before) * 1000) / 1000 : null,
-        // For sparklines, oldest first.
         byMonth: c.byMonth.map((x) => x / 100),
       };
     }),
@@ -80,7 +78,7 @@ export async function getNetWorth(userId: string) {
   return { total: split.net, have: split.have, owed: split.owed, accounts: live.length };
 }
 
-// Average monthly spend per category over the last full months, for budget suggestions.
+// Over the last full months, for budget suggestions.
 export async function getAverageSpend(userId: string, month: Month, months = 3) {
   const start = shiftMonth(month.key, -months).start;
   const rows = await spendingByCategory(getDb(), userId, { start, end: month.start }, 50);
@@ -89,7 +87,7 @@ export async function getAverageSpend(userId: string, month: Month, months = 3) 
     .map((r) => ({ categoryId: r.categoryId!, name: r.name, average: Math.round((toNumber(r.spent) / months) * 100) / 100 }));
 }
 
-// Running spend by day of month, this month against the one before. Future days stay empty.
+// This month against the one before. Future days stay empty.
 export async function getSpendingPace(userId: string, month: Month, today: string) {
   const prev = shiftMonth(month.key, -1);
   const rows = await dailySpend(getDb(), userId, { start: prev.start, end: month.end });
@@ -108,7 +106,6 @@ export async function getSpendingPace(userId: string, month: Month, today: strin
   });
 }
 
-// Daily closing balance per account over the last `days` days.
 export async function getBalanceHistory(userId: string, accountIds: string[], today: string, days = 90) {
   const from = shiftDays(today, -(days - 1));
   if (accountIds.length === 0) return new Map<string, { date: string; balance: number }[]>();

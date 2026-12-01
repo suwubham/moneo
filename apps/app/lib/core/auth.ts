@@ -11,14 +11,13 @@ const session = cache(async () => {
   return getProfile(userId);
 });
 
-// Pages: send signed-out visitors to sign in.
+// For pages; actions and route handlers use requireUser (401 instead of a redirect).
 export async function requireProfile() {
   const profile = await session();
   if (!profile) redirect("/sign-in");
   return profile;
 }
 
-// Actions and route handlers: answer with a 401 error body instead.
 export async function requireUser() {
   const profile = await session();
   if (!profile) throw unauthorized();

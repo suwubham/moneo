@@ -2,8 +2,7 @@
 
 import { type CSSProperties, type FormEvent, useState } from "react";
 
-// A working copy of the app's Overview (apps/app/app/(app)/page.tsx) with made-up numbers.
-// Everything lives in this component's state: nothing is sent or saved, and a reload starts over.
+// Mirrors the app's Overview (apps/app/app/(app)/page.tsx) with made-up numbers; nothing is sent or saved.
 // Money is whole cents, so adding entries never meets float rounding.
 
 const MONTHS = [
@@ -20,7 +19,7 @@ type Cat = (typeof CATS)[number];
 
 const $ = (d: number) => Math.round(d * 100);
 const IN = [4980, 5120, 4870, 5260, 5010, 5420].map($);
-// Spending per category per month, in CATS order; a month's money out is its row's sum.
+// Rows follow CATS order; a month's money out is its row's sum.
 const SPEND = [
   [1450, 640, 380, 240, 96, 804],
   [1450, 702, 455, 262, 96, 1015],
@@ -33,7 +32,6 @@ const NET = $(24860);
 
 type Entry = { id: string; name: string; cents: number; cat: Cat | "Income"; where: string };
 
-// The newest few of each month. Past months reuse the shapes with their own days and amounts.
 const RECENT: Omit<Entry, "id" | "where">[] = [
   { name: "Corner Grocer", cents: -4218, cat: "Groceries" },
   { name: "Salary", cents: 271000, cat: "Income" },
@@ -121,7 +119,6 @@ const mid = "block text-[clamp(1.2rem,2.2vw,1.8rem)] leading-none font-extrabold
 const bar = "peek-bar block size-full rounded-t-[3px] transition-[transform,opacity] duration-[450ms] ease-snap";
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
 
-// Ninety days of net worth: a slow climb with two paydays and a rent day.
 const TREND = (() => {
   const pts: number[] = [];
   let v = 21400;
@@ -143,7 +140,6 @@ export function Demo() {
   const [text, setText] = useState("");
   const [said, setSaid] = useState("");
 
-  // This month with the visitor's own entries folded in.
   const spend = SPEND.map((row, m) =>
     m === NOW ? row.map((c, k) => c + added.filter((a) => a.cat === CATS[k]).reduce((s, a) => s - a.cents, 0)) : row,
   );

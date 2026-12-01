@@ -44,9 +44,8 @@ export function TransactionForm({
   accounts: Option[];
   categories: CategoryOption[];
   budgets: Option[];
-  // Always save to the device outbox (the offline page has no server to talk to).
+  // The offline page has no server to talk to.
   queue?: boolean;
-  // Shown as a third choice, "move money", for a new transaction.
   onMoveMoney?: () => void;
   onDone: () => void;
 }) {
@@ -74,7 +73,6 @@ export function TransactionForm({
     <form
       action={(form) => {
         if (!toOutbox()) return action(form);
-        // No connection: check it here, keep it on the device, and let sync send it later.
         const read = readOfflineForm(form);
         if (!read.ok) {
           setLocal({ ok: false, error: { code: "validation_error", message: "Some fields need another look.", details: { issues: read.issues } }, at: Date.now() });

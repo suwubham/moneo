@@ -41,7 +41,7 @@ describe("suggested changes against Postgres", { skip: !hasDb && "no DATABASE_UR
   let account = "";
   let otherAccount = "";
 
-  // Stores a turn's suggestions the way finishTurn does, and returns their ids.
+  // Stores a turn's suggestions the way finishTurn does.
   async function store(userId: string, turn: TurnChanges) {
     const db = getDb();
     const chat = await insertConversation(db, userId, "test");

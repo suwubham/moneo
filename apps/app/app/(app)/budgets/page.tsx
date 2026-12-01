@@ -56,7 +56,7 @@ async function Budgets({ searchParams }: { searchParams: PageProps<"/budgets">["
   const limit = perCategory.reduce((s, b) => s + toNumber(b.amount), 0);
   const spent = perCategory.reduce((s, b) => s + toNumber(b.spent), 0);
 
-  // How far through the month we are, so a bar can be read against time, not only against the limit.
+  // So a bar can be read against time, not only against the limit.
   const today = todayIso();
   const isNow = key === currentMonth().key;
   const elapsed = isNow ? Number(today.slice(8, 10)) / daysInMonth(key) : key < currentMonth().key ? 1 : 0;

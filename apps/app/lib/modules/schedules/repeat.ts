@@ -1,10 +1,10 @@
-// Date maths for schedules. No server code here: the forms use it too.
+// No server code here: the forms use it too.
 import { shiftDays } from "@/lib/core/dates";
 import type { RepeatUnit } from "./schema";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-// `months` after a day, kept on the same day of the month, or on the last day when the month is shorter.
+// Keeps the day of the month, or the last day when the month is shorter.
 function shiftMonths(iso: string, months: number): string {
   const [y, m, d] = iso.split("-").map(Number);
   const total = y * 12 + (m - 1) + months;
@@ -14,8 +14,7 @@ function shiftMonths(iso: string, months: number): string {
   return `${year}-${pad(month)}-${pad(Math.min(d, last))}`;
 }
 
-// The payment after `n` others, counted from the anchor. Always from the anchor, never from the last payment,
-// so a monthly schedule on the 31st comes back to the 31st after February.
+// Always from the anchor, never the last payment, so a monthly schedule on the 31st returns to the 31st after February.
 export function occurrence(anchor: string, every: number, unit: RepeatUnit, n: number): string {
   switch (unit) {
     case "day":
@@ -31,7 +30,7 @@ export function occurrence(anchor: string, every: number, unit: RepeatUnit, n: n
 
 export type Timing = { anchorOn: string; every: number; unit: RepeatUnit; endOn: string | null; remaining: number | null };
 
-// The next payment once `done` of them are added or skipped, or null when the schedule has ended.
+// null when the schedule has ended.
 export function nextDate(t: Timing, done: number): string | null {
   if (t.remaining !== null && t.remaining <= 0) return null;
   const next = occurrence(t.anchorOn, t.every, t.unit, done);
@@ -45,17 +44,16 @@ const unitWords: Record<RepeatUnit, [string, string]> = {
   year: ["year", "years"],
 };
 
-// "every month", "every 2 weeks", "daily" reads oddly next to amounts, so it stays "every day".
+// "every day", not "daily", which reads oddly next to amounts.
 export function repeatLabel(every: number, unit: RepeatUnit): string {
   return every === 1 ? `every ${unitWords[unit][0]}` : `every ${every} ${unitWords[unit][1]}`;
 }
 
-// Whole days from a to b (b later is positive).
+// b later is positive.
 export function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 }
 
-// "due today", "3 days late", "in 5 days", for the due list.
 export function dueLabel(on: string, today: string): string {
   const d = daysBetween(today, on);
   if (d === 0) return "due today";

@@ -42,7 +42,6 @@ describe("money", () => {
 
   test("formatting uses the profile currency", () => {
     assert.equal(formatMoney("-12.5", "USD"), "-$12.50");
-    // Whole amounts drop ".00"; cents keep both digits.
     assert.equal(formatMoney(3, "USD", { sign: true }), "+$3");
     assert.equal(formatMoney("20000.00", "NPR"), "NPR\u00a020,000");
     assert.equal(plainAmount(-20000), "20000");
@@ -56,7 +55,6 @@ describe("money", () => {
     assert.equal(evalAmount("0.1+0.2"), "0.30");
     assert.equal(evalAmount("1,200 + 50"), "1250");
     assert.equal(evalAmount("10/3"), "3.33");
-    // Plain numbers and broken sums are left as typed.
     assert.equal(evalAmount("1,234.50"), null);
     assert.equal(evalAmount("12+"), null);
     assert.equal(evalAmount("4/0"), null);

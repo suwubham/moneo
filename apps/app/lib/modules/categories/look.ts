@@ -1,4 +1,4 @@
-// How a category looks: one icon and one data colour. Shared by server and client code.
+// Shared by server and client code.
 
 export const categoryColors = ["blue", "orange", "aqua", "yellow", "magenta", "green", "violet", "red"] as const;
 export type CategoryColor = (typeof categoryColors)[number];

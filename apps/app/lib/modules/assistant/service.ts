@@ -53,7 +53,6 @@ export type ChatEvent =
   | { t: "text"; v: string }
   | { t: "tool"; name: string; state: "start" | "end" }
   | { t: "file"; file: FileMeta }
-  // One A2UI message: a view being drawn, or the suggested-changes card.
   | { t: "ui"; msg: UiMessage }
   | { t: "done"; messageId: string }
   | { t: "error"; error: { code: string; message: string } };
@@ -81,7 +80,6 @@ export async function getConversation(userId: string, id: string) {
   };
 }
 
-// A reply's views, then its suggested changes as they stand now (saved, skipped or still waiting).
 function withChanges(ui: UiMessage[], changes: ReturnType<typeof toView>[]) {
   return changes.length ? [...ui, ...changesSurface(changes, "ready")] : ui;
 }
@@ -155,7 +153,7 @@ async function finishTurn(
 }
 
 
-// Streams one assistant turn. History is replayed as plain text; tool results are not stored, the model re-asks.
+// History is replayed as plain text; tool results are not stored, the model re-asks.
 export async function* streamReply(
   ctx: { userId: string; currency: string; box?: TurnSandbox },
   turn: Awaited<ReturnType<typeof startTurn>>,
@@ -184,7 +182,7 @@ export async function* streamReply(
   const tools: string[] = [];
   const started = Date.now();
   try {
-    // "messages" carries the answer's tokens; "custom" carries the views, message by message, while show_view draws them.
+    // "custom" carries the views while show_view draws them.
     const stream = await graph.stream({ messages: input }, { streamMode: ["messages", "custom"], recursionLimit: 16, signal });
     for await (const [mode, payload] of stream as AsyncIterable<[string, unknown]>) {
       if (mode === "custom") {
@@ -210,7 +208,6 @@ export async function* streamReply(
         yield { t: "tool", name: chunk.name ?? "tool", state: "end" };
         for (const file of ctx.box?.files.slice(sent) ?? []) yield { t: "file", file };
         sent = ctx.box?.files.length ?? 0;
-        // The first suggestion draws the card; later ones update its list.
         if (changes.items.length > shown) {
           const all = changes.views();
           const msgs = shown === 0 ? changesSurface(all, "live") : [setData(CHANGES_SURFACE, "/changes", all)];

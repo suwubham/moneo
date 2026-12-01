@@ -67,7 +67,6 @@ export async function countUserMessagesSince(c: Conn, userId: string, since: Dat
   return row?.n ?? 0;
 }
 
-// What earlier turns of this chat saved to its sandbox, oldest first.
 export async function savedData(c: Conn, conversationId: string) {
   const rows = await c
     .select({ data: messages.data })

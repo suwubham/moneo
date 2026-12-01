@@ -44,7 +44,6 @@ export function TransferForm({
   values: TransferValues;
   accounts: AccountOption[];
   currency?: string;
-  // For a new transfer: go back to a plain money out or money in.
   onSwitch?: (direction: "out" | "in") => void;
   onDone: () => void;
 }) {
@@ -58,7 +57,7 @@ export function TransferForm({
   const [to, setTo] = useState(values.toAccountId);
   const amountRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLInputElement>(null);
-  // Paying a card or loan: offer the whole amount it owes. Only for a new transfer; an old one is already in the balance.
+  // Only a new transfer offers to clear the debt; an old one is already in the balance.
   const target = accounts.find((a) => a.id === to);
   const owes = !values.id && target?.kind && isOwed(target.kind) && toNumber(target.balance) < 0 ? -toNumber(target.balance) : 0;
 

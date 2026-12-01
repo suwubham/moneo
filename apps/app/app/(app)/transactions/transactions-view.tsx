@@ -50,7 +50,6 @@ type Props = {
   currency: string;
   today: string;
   aiOn: boolean;
-  // On an account's own page, new transactions start in that account and rows skip its name.
   defaultAccount?: string;
   showAccount?: boolean;
   // A running balance only means something inside one account.
@@ -94,7 +93,6 @@ export function TransactionsView({
   const close = useCallback(() => setEditing(null), []);
   const open = useCallback((title: string, values: TxValues) => setEditing({ kind: "tx", title, values, key: Date.now() }), []);
 
-  // "n" opens a new transaction from anywhere on the page.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;

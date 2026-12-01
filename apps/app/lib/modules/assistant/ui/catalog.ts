@@ -1,6 +1,5 @@
-// What the assistant's views may be made of (A2UI v1.0). Shared by the server, which builds the model's
-// prompt and checks every message against it, and the chat, which draws each component with our own React.
-// No server or React code here. A2UI is built on zod 3, so these schemas use the `zod3` alias, not the app's zod.
+// Shared by the server and the chat, so no server or React code here.
+// A2UI is built on zod 3, so these schemas use the `zod3` alias, not the app's zod.
 import { z } from "zod3";
 import { ChildListSchema, DynamicStringSchema, DynamicValueSchema } from "@a2ui/web_core/v1_0";
 import type { ChangeView } from "../change-view";
@@ -213,9 +212,8 @@ export const viewApis = [
   },
 ] as const;
 
-// A stand-in for a part the model has named but not written yet. The server sends it, never the model: it is
-// left out of `viewApis` (so out of the prompt and the server's checks) and only the chat's catalog draws it.
-// The real component later arrives under the same id and takes its place.
+// Sent by the server, never the model: left out of `viewApis` (so out of the prompt and the server's checks),
+// only the chat's catalog draws it.
 export const FRAME = "Frame";
 export const frameKinds = ["view", "title", "note", "stat", "chart", "list"] as const;
 export type FrameKind = (typeof frameKinds)[number];
@@ -244,7 +242,7 @@ export const changeApis = [
 
 export type ViewComponent = (typeof viewApis)[number]["name"];
 
-// What the Changes component reads. `state`: live while the reply streams, ready once it is stored, lost if it stopped first.
+// live while the reply streams, ready once it is stored, lost if it stopped first.
 export type ChangesState = "live" | "ready" | "lost";
 export type ChangesData = {
   changes: ChangeView[];

@@ -4,8 +4,8 @@ import { categories } from "@/lib/modules/categories/schema";
 import { transactions } from "@/lib/modules/transactions/schema";
 import { type BudgetKind, budgetLimits, budgets } from "./schema";
 
-// Which transactions a budget counts. Total and category budgets count money out. A picked budget counts everything
-// added to it, so money back on it (a refund, a friend paying their share) lowers what it spent, as in Cashew.
+// Total and category budgets count money out. A picked budget counts all it holds, so a refund on it lowers
+// what it spent, as in Cashew.
 function counts(t: typeof transactions) {
   return sql`case ${budgets.kind}
     when 'picked' then ${t.budgetId} = ${budgets.id}
@@ -18,7 +18,6 @@ export type BudgetProgress = Awaited<ReturnType<typeof listBudgetProgress>>[numb
 
 export function listBudgetProgress(c: Conn, userId: string, range: { start: string; end: string }) {
   const t = transactions;
-  // What the month spent against each budget, by its kind (see `counts`). Never below zero.
   const spent = sql<string>`greatest(coalesce((
     select -sum(${t.amount}) from ${t}
     where ${t.userId} = ${budgets.userId}
@@ -34,7 +33,6 @@ export function listBudgetProgress(c: Conn, userId: string, range: { start: stri
       name: sql<string>`coalesce(${budgets.name}, ${categories.name}, 'All spending')`,
       icon: categories.icon,
       color: categories.color,
-      // The limit that applied in this month.
       amount: sql<string>`coalesce((
         select ${budgetLimits.amount} from ${budgetLimits}
         where ${budgetLimits.budgetId} = ${budgets.id} and ${budgetLimits.fromMonth} <= ${range.start.slice(0, 7)}
@@ -48,7 +46,6 @@ export function listBudgetProgress(c: Conn, userId: string, range: { start: stri
     .orderBy(sql`case ${budgets.kind} when 'total' then 0 when 'picked' then 1 else 2 end`, sql`lower(coalesce(${budgets.name}, ${categories.name}))`);
 }
 
-// Spent per budget per month over a range, with the same counting rules as listBudgetProgress.
 export function budgetHistory(c: Conn, userId: string, range: { start: string; end: string }) {
   const t = transactions;
   const month = sql<string>`to_char(${t.occurredOn}, 'YYYY-MM')`;
@@ -78,7 +75,6 @@ export async function upsertLimit(c: Conn, row: { userId: string; budgetId: stri
     .onConflictDoUpdate({ target: [budgetLimits.budgetId, budgetLimits.fromMonth], set: { amount: row.amount, updatedAt: new Date() } });
 }
 
-// The budget a category or total save would land on, if the person already has it.
 export async function findBudgetFor(c: Conn, userId: string, where: { kind: "total" } | { kind: "category"; categoryId: string }) {
   const [row] = await c
     .select()
@@ -142,7 +138,6 @@ export async function insertPickedBudget(c: Conn, row: { userId: string; name: s
   return saved ?? null;
 }
 
-// For imports: adds what is missing and leaves budgets the person already has alone.
 export async function insertMissingBudgets(
   c: Conn,
   rows: { userId: string; kind: BudgetKind; categoryId?: string | null; name?: string | null; amount: string }[],

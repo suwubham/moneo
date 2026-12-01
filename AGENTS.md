@@ -32,3 +32,14 @@ Things that are easy to get wrong. Read `README.md` for setup.
 - Motion: `ease-soft` for things arriving, `ease-snap` for things sliding into place; ~120ms presses, ~250ms popovers and indicators, ~450ms drawers and reveals. Entrances rise 16px and fade (`rise`, `rise-1`). Keyframes and helpers (`pop`, `grow-x`, `shake`, `drop-in`, `chip-pick`, drawer stagger, `fill-in` and `pop-digits` for assistant views) live in `app/globals.css`. Animations made in JS (`element.animate`) must check `prefers-reduced-motion` themselves; the CSS kill switch does not reach them.
 - Add CSS rules to `app/globals.css` unlayered or inside `@layer components`; a late `@layer base` block there is dropped by the build.
 - Colours only through tokens (`bg-night-2`, `text-ink-soft`); one filled accent per screen; animate transform/opacity only.
+- Comments: rarely, and only when the code cannot say it: a non-obvious why, a workaround (name the bug or quirk), a security, privacy or money rule. Never restate what the code does, narrate steps, label sections or describe history. One short line is usually enough; good names beat comments.
+
+## Trying it signed in
+
+Clerk is a dev instance with test users. `moneo_review` has 9 accounts and a few hundred transactions in the local DB; `moneotest` is nearly empty. Their passwords are unknown; don't reset them. Sign-up in the browser hits a CAPTCHA, so don't script it.
+
+1. Get a one-time token: `POST https://api.clerk.com/v1/sign_in_tokens` with `Authorization: Bearer $CLERK_SECRET_KEY` (from `apps/app/.env.local`, must start with `sk_test_`) and `{"user_id": "<id>", "expires_in_seconds": 600}`. Find the id with `GET /v1/users?username=moneo_review`.
+2. Open `http://localhost:3031/sign-in?__clerk_ticket=<token>`; it lands on `/` signed in. Save the browser's storage state to reuse it.
+3. Drive it with Playwright (`playwright-core` with the cached Chromium in `~/.cache/ms-playwright`, installed outside the repo). Wait for selectors, not `networkidle`: dev reloads and Clerk keep the network busy.
+
+Afterwards, delete the data you added (by user id and `created_at`) and the saved session. Stop the servers you started by their process ids, not `pkill -f`; the owner's `./dev.sh` may be running on :3031, :3030 and Postgres.

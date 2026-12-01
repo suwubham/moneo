@@ -6,7 +6,7 @@ import { profiles } from "../profiles/schema";
 export const fileKinds = ["html", "csv", "json"] as const;
 export type FileKind = (typeof fileKinds)[number];
 
-// A chart, report or widget a sandbox script made. The bytes live in R2 under `key`; this row says whose it is.
+// The bytes live in R2 under `key`; this row says whose they are.
 export const assistantFiles = pgTable(
   "assistant_files",
   {

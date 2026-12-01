@@ -19,8 +19,7 @@ import { listChanges, lockChange, setChangeStatus } from "./repository";
 import type { AssistantChange, ChangeKind } from "./schema";
 import type { z } from "zod";
 
-// The assistant only suggests. A suggestion is checked against the person's own accounts and categories here,
-// shown as a card, and written only when they tap Save (saveChange).
+// The assistant only suggests: checked here against the person's own lists, written only when they tap Save.
 
 type Pending = {
   id: string;
@@ -31,7 +30,6 @@ type Pending = {
   targetUpdatedAt: Date | null;
 };
 
-// What one chat turn suggested. Stored with the reply when the turn ends.
 export class TurnChanges {
   items: Pending[] = [];
 
@@ -164,8 +162,7 @@ export async function suggestNewTransactions(userId: string, turn: TurnChanges, 
 
 export type NewTransfer = { from_account_id: string; to_account_id: string; amount: string; date: string; description: string; note?: string };
 
-// Money moved between two of their own accounts, like paying a credit card or topping up savings. Saved as two
-// linked rows that stay out of spending, budgets and reports, the same as the transfer form on the Transactions page.
+// Saved as two linked rows that stay out of spending, budgets and reports, like the Transactions page's transfer form.
 export async function suggestTransfers(userId: string, turn: TurnChanges, items: NewTransfer[]) {
   const l = await lists(userId);
   const problems: Problem[] = [];
@@ -240,8 +237,7 @@ export type NewSchedule = {
   payments?: number;
 };
 
-// Payments that repeat: rent, a salary, a subscription, a monthly card payment. A saved schedule never adds anything by
-// itself; each payment shows as due on the overview and the person taps to add it.
+// A saved schedule never adds anything by itself; each payment shows as due and the person taps to add it.
 export async function suggestSchedules(userId: string, turn: TurnChanges, items: NewSchedule[]) {
   const [l, existing] = await Promise.all([lists(userId), getSchedules(userId)]);
   const problems: Problem[] = [];
@@ -458,7 +454,7 @@ export async function suggestAccountDelete(userId: string, turn: TurnChanges, id
   return { suggested: 1, problems: [] };
 }
 
-// Rows for insertChanges. Batch order is kept through created_at, one millisecond apart.
+// Batch order is kept through created_at, one millisecond apart.
 export function changeRows(userId: string, messageId: string, turn: TurnChanges) {
   const base = Date.now();
   return turn.items.map((p, i) => ({
@@ -483,7 +479,6 @@ export async function getChanges(userId: string, messageIds: string[]) {
   return listChanges(getDb(), userId, messageIds);
 }
 
-// A short line per change, added to the reply when the chat history is sent back to the model.
 export function historyNote(rows: AssistantChange[]) {
   if (!rows.length) return "";
   const lines = rows.slice(0, 40).map((r) => {
@@ -510,7 +505,7 @@ function parseStored<S extends z.ZodType>(schema: S, input: unknown): z.infer<S>
 
 const stale = () => new AppError(409, "changed_since", "This changed after it was suggested. Ask the assistant again.");
 
-// The person tapped Save. Locks the suggestion, writes it through the same service the pages use, and marks it saved.
+// Writes through the same service the pages use.
 export async function saveChange(userId: string, id: string) {
   await unitOfWork(async (tx) => {
     const ch = await lockChange(tx, userId, id);
@@ -554,7 +549,7 @@ export async function saveChange(userId: string, id: string) {
   });
 }
 
-// Save all: each change on its own, so one that fails does not stop the rest.
+// Each change on its own, so one that fails does not stop the rest.
 export async function saveChanges(userId: string, ids: string[]) {
   const out: { id: string; ok: boolean; message?: string }[] = [];
   for (const id of ids) {

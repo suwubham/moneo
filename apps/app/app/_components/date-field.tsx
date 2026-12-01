@@ -17,7 +17,6 @@ const quick =
 const navBtn =
   "grid size-8 place-items-center rounded-full border border-line text-ink-soft transition-colors duration-200 ease-soft hover:border-steel hover:text-ink disabled:opacity-30";
 
-// A day for a transaction: one tap for today or yesterday, or open the calendar under the field for any other day.
 export function DateField({ name, defaultValue }: { name: string; defaultValue: string }) {
   const today = toIso(new Date());
   const [value, setValue] = useState(defaultValue || today);

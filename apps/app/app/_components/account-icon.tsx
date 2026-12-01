@@ -14,7 +14,6 @@ export const accountIconSet: Record<IconKey, LucideIcon> = {
 
 const sizes = { xs: "size-6 [&>svg]:size-3.5", sm: "size-9 [&>svg]:size-4", md: "size-10 [&>svg]:size-[1.15rem]", lg: "size-12 [&>svg]:size-6" } as const;
 
-// A tinted disc with the account's icon, in the colour the person picked (or the kind's default).
 export function AccountIcon({
   kind,
   icon,

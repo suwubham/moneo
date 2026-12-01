@@ -17,7 +17,6 @@ export async function deleteConversationAction(id: string): Promise<ActionState>
   return res;
 }
 
-// The person saved one suggested change, or all that are left on a card.
 export async function saveChangesAction(ids: string[]): Promise<ActionState<{ id: string; ok: boolean; message?: string }[]>> {
   return runAction("save_changes", async () => {
     const { id: userId } = await requireUser();

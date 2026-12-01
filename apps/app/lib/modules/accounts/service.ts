@@ -11,7 +11,6 @@ export const accountInput = z.object({
   name: z.string().trim().min(1, "Give it a name.").max(60),
   kind: z.enum(accountKinds),
   openingBalance: z.preprocess((v) => (v === "" || v == null ? "0" : v), signedAmountInput),
-  // Empty means "the default for the kind".
   icon: z.preprocess((v) => (v === "" ? null : v), z.enum(accountIcons).nullable().optional()),
   color: z.preprocess((v) => (v === "" ? null : v), z.enum(categoryColors).nullable().optional()),
 });
@@ -39,7 +38,7 @@ export async function updateAccount(userId: string, id: string, input: AccountIn
   });
 }
 
-// Saves the order the person dragged their accounts into. The list must be exactly their accounts.
+// ids must be exactly the person's accounts.
 export async function reorderAccounts(userId: string, ids: string[]) {
   await unitOfWork(async (tx) => {
     const mine = new Set((await listAccounts(tx, userId)).map((a) => a.id));

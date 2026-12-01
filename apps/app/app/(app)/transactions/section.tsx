@@ -41,7 +41,6 @@ export function readSearch(sp: Record<string, string | string[] | undefined>) {
   const date = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(one(k) ?? "") && !Number.isNaN(Date.parse(one(k)!)) ? one(k) : undefined);
   const from = date("from");
   const to = date("to");
-  // A custom range needs both ends in order; otherwise the month rules.
   const range = from && to && from <= to ? { from, to } : null;
   const type = ["in", "out", "transfer"].includes(one("type") ?? "") ? (one("type") as "in" | "out" | "transfer") : undefined;
   const amount = (k: string) => {
@@ -84,7 +83,6 @@ export function TransactionsLoading() {
 
 const chip = "inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 font-mono text-[.78rem] transition-colors duration-300 ease-soft";
 
-// The list of transactions with its month, account chips and filters. `lockAccount` pins it to one account.
 export async function TransactionsSection({
   profile,
   s,
@@ -148,7 +146,7 @@ export async function TransactionsSection({
   const toolbar = (
     <div className="mb-5 flex flex-col gap-4">
       {!lockAccount && live.length > 1 && (
-        // Phones scroll the chips sideways, with a fade hinting at more; wider screens wrap them, since a mouse wheel cannot scroll sideways.
+        // Wider screens wrap the chips: a mouse wheel cannot scroll sideways.
         <nav
           aria-label="Accounts"
           className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [mask-image:linear-gradient(to_right,#000_85%,transparent)] [scrollbar-width:none] md:flex-wrap md:overflow-visible md:[mask-image:none]"

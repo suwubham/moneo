@@ -56,7 +56,7 @@ export async function updateCategory(userId: string, id: string, input: z.infer<
   });
 }
 
-// Saves a new order for every category the person has. Spending and income keep their own order.
+// Spending and income keep separate orders.
 export async function reorderCategories(userId: string, ids: string[]) {
   await unitOfWork(async (tx) => {
     const mine = new Set((await listCategories(tx, userId)).map((c) => c.id));

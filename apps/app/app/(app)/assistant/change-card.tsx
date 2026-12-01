@@ -21,9 +21,7 @@ const verbs: Record<ChangeView["kind"], string> = {
 const saveAllBtn =
   "inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-ink px-4 text-[.85rem] font-semibold text-night transition-[translate,scale,opacity] duration-300 ease-soft hover:-translate-y-0.5 active:scale-[.97] active:duration-100 disabled:pointer-events-none disabled:opacity-50";
 
-// Suggested changes under an assistant reply, drawn from the "changes" A2UI surface. Nothing is written until the
-// person taps Save: the buttons only report it (as A2UI actions), and the chat calls the server and updates the data.
-// `state` is live while the reply streams, ready once it is stored, and lost if it stopped before the suggestions were stored.
+// Nothing is written until the person taps Save: the buttons only report it as A2UI actions and the chat calls the server.
 export function ChangeCard({
   data: { changes, state, busy, errors },
   currency,
@@ -147,7 +145,7 @@ function TransferLine({ t, currency, today }: { t: TransferView; currency: strin
   );
 }
 
-// Repeats from its first date. Nothing is added until each payment is due and the person taps add.
+// Nothing is added until each payment is due and the person taps add.
 function ScheduleLine({ s, currency, today }: { s: ScheduleView; currency: string; today: string }) {
   const n = toNumber(s.amount);
   const where = s.kind === "transfer" ? `${s.account} → ${s.to ?? "?"}` : [s.account, s.category ?? "no category"].join(" · ");

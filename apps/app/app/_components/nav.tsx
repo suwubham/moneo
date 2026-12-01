@@ -65,7 +65,7 @@ const pill =
   "fixed inset-x-0 top-4 z-40 mx-auto hidden w-fit items-center gap-1.5 rounded-full border border-line bg-night-2/90 p-1.5 shadow-[0_18px_40px_-20px_rgba(0,0,0,.6)] pointer-fine:bg-night-2/70 pointer-fine:backdrop-blur-md md:flex";
 const pillLink =
   "group relative isolate block shrink-0 rounded-full px-3.5 py-2 font-mono text-[.78rem] whitespace-nowrap text-ink-soft transition-colors duration-300 ease-soft hover:text-ink data-[active]:text-on-accent";
-// Each link carries its own highlight, as on the site: it grows and fades in under the active one.
+// Each link carries its own highlight, as on the site.
 const glow =
   "absolute inset-0 -z-10 scale-75 bg-scene opacity-0 transition-[scale,opacity] duration-500 ease-snap group-data-[active]:scale-100 group-data-[active]:opacity-100";
 const tabs =
@@ -121,7 +121,6 @@ function useTarget(path: string | null) {
   return [target, (href: string) => setWant({ href, from: path })] as const;
 }
 
-// The label rolls up to a copy of itself on hover.
 function Roll({ children }: { children: string }) {
   return (
     <span className="relative block overflow-hidden">

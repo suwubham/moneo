@@ -43,7 +43,6 @@ const presetBtn =
 const navBtn =
   "grid size-8 place-items-center rounded-full border border-line text-ink-soft transition-colors duration-200 ease-soft hover:border-steel hover:text-ink disabled:opacity-30";
 
-// One calendar for a month or any span: tap a start day, then an end day. Presets cover the usual asks.
 export function RangePicker({
   base,
   month,
@@ -116,7 +115,6 @@ export function RangePicker({
         <div
           role="dialog"
           aria-label="Pick dates"
-          // A sheet above the tab bar on phones; a dropdown under the button from md up, over the floating nav.
           className="pop pop-sheet fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 flex max-h-[calc(100svh-7rem)] flex-col overflow-y-auto rounded-[1.1rem] border border-line bg-night-2 shadow-[0_18px_40px_-20px_rgba(0,0,0,.6)] md:absolute md:inset-x-auto md:top-11 md:bottom-auto md:left-0 md:max-h-none md:w-max md:flex-row md:overflow-hidden"
         >
           <ul className="flex shrink-0 gap-1 overflow-x-auto border-b border-line p-2 md:w-40 md:flex-col md:overflow-visible md:border-r md:border-b-0 [scrollbar-width:none]">

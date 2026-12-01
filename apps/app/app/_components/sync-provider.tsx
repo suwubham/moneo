@@ -9,7 +9,6 @@ export function useSync() {
   return useSyncExternalStore(subscribe, getState, getServerState);
 }
 
-// Keeps the device copy fresh and sends queued changes whenever the connection allows.
 export function SyncProvider() {
   const router = useRouter();
   const { isLoaded, isSignedIn } = useAuth();

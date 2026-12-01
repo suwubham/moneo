@@ -31,8 +31,7 @@ export function plainAmount(value: number): string {
   return fixed.endsWith(".00") ? fixed.slice(0, -3) : fixed;
 }
 
-// Sums typed into an amount field ("12.50+8", "3×4.20", "(60-12)/3"), worked out to two decimals.
-// A plain number, or anything that does not parse, comes back as null and is left as typed.
+// Sums like "12.50+8" or "3×4.20" to two decimals; a plain number or anything unparsable is null.
 export function evalAmount(text: string): string | null {
   const s = text.replace(/[,\s]/g, "").replace(/[×x]/gi, "*").replace(/÷/g, "/").replace(/[−–]/g, "-");
   if (!/[-+*/()]/.test(s) || !/^[\d.+\-*/()]+$/.test(s)) return null;
@@ -80,7 +79,6 @@ export function formatMoney(value: string | number | null | undefined, currency:
     notation: opts.compact && Math.abs(n) >= 100_000 ? "compact" : "standard",
     maximumFractionDigits: opts.compact ? 0 : 2,
     minimumFractionDigits: opts.compact ? 0 : 2,
-    // Whole amounts drop the ".00"; anything with cents keeps both digits (12.50, not 12.5).
     trailingZeroDisplay: "stripIfInteger",
   });
   return f.format(n);

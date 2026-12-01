@@ -33,7 +33,6 @@ export function AccountBalance({ kind, balance, currency, className = "" }: { ki
   return <span className={`tabular-nums ${className}`}>{balanceText(kind, balance, currency)}</span>;
 }
 
-// "have · owe" under a net figure, shown once there is a card or loan to tell apart.
 export function HaveOwe({ split, currency, className = "" }: { split: { have: number; owed: number; hasOwed: boolean }; currency: string; className?: string }) {
   if (!split.hasOwed) return null;
   return (

@@ -47,7 +47,6 @@ const components: Components = {
   img: () => null,
 };
 
-// Chat answers in GitHub-flavoured markdown: headings, lists, emphasis, tables, quotes and code.
 export function Markdown({ text }: { text: string }) {
   return (
     <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} skipHtml>

@@ -44,7 +44,7 @@ export function getBudgetProgress(userId: string, range: { start: string; end: s
   return listBudgetProgress(getDb(), userId, range);
 }
 
-// `count` months ending with `last`, oldest first. Past a year, labels carry the year so months do not repeat.
+// Oldest first. Past a year, labels carry the year so months do not repeat.
 function monthKeys(last: string, count: number) {
   return Array.from({ length: count }, (_, i) => shiftMonth(last, i - (count - 1)).key).map((key) => {
     const short = monthLabel(key).slice(0, 3).toLowerCase();
@@ -54,7 +54,6 @@ function monthKeys(last: string, count: number) {
 
 const monthIndex = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7));
 
-// Each budget's limit for any month: the latest change at or before it, or the budget's one amount if it never changed.
 async function limitsOf(userId: string) {
   const [rows, all] = await Promise.all([listLimits(getDb(), userId), listBudgets(getDb(), userId)]);
   const changes = new Map<string, { fromMonth: string; amount: number }[]>();
@@ -63,7 +62,7 @@ async function limitsOf(userId: string) {
   return (budgetId: string, key: string) => changes.get(budgetId)?.findLast((c) => c.fromMonth <= key)?.amount ?? current.get(budgetId) ?? 0;
 }
 
-// Spent per budget for the `months` months ending with `month`, oldest first, gaps as zero, each with its own limit.
+// Oldest first, gaps as zero, each month with its own limit.
 export async function getBudgetHistory(userId: string, month: Month, months = 6) {
   const first = shiftMonth(month.key, -(months - 1));
   const [rows, limitAt] = await Promise.all([budgetHistory(getDb(), userId, { start: first.start, end: month.end }), limitsOf(userId)]);
@@ -72,8 +71,7 @@ export async function getBudgetHistory(userId: string, month: Month, months = 6)
   return (budgetId: string) => keys.map((k) => ({ ...k, spent: spentOf.get(`${budgetId}|${k.key}`) ?? 0, limit: limitAt(budgetId, k.key) }));
 }
 
-// Every month from a budget's first spending up to `month`, oldest first, gaps as zero. A budget with nothing
-// spent yet shows the last six months.
+// From the budget's first spending; with none yet, the last six months.
 export async function getFullBudgetHistory(userId: string, month: Month) {
   const [rows, limitAt] = await Promise.all([budgetHistory(getDb(), userId, { start: "1900-01-01", end: month.end }), limitsOf(userId)]);
   const spentOf = new Map(rows.map((r) => [`${r.budgetId}|${r.month}`, toNumber(r.spent)]));
@@ -86,14 +84,11 @@ export async function getFullBudgetHistory(userId: string, month: Month) {
   };
 }
 
-// The budgets a transaction can be added to.
 export async function getPickedBudgets(userId: string) {
   const rows = await listBudgets(getDb(), userId);
   return rows.flatMap((b) => (b.kind === "picked" && b.name ? [{ id: b.id, name: b.name }] : []));
 }
 
-// A new limit counts from this month on; earlier months keep the one they had. The first change also records the
-// old amount from BASE_MONTH, since until then budgets.amount stood for every month.
 async function recordLimit(tx: Tx, userId: string, budget: { id: string; amount: string }, amount: string) {
   if (toNumber(budget.amount) === toNumber(amount)) return;
   const month = currentMonth().key;

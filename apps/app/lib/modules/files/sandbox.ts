@@ -1,8 +1,7 @@
 import "server-only";
 import { Sandbox } from "@vercel/sandbox";
 
-// The only file that talks to Vercel Sandbox. One sandbox per chat, found by name, so data saved
-// in one message is still there in the next: a persistent sandbox keeps its files when it stops.
+// One persistent sandbox per chat, found by name, so files saved in one message are still there in the next.
 export type Box = {
   write(files: { path: string; content: string | Uint8Array }[], signal?: AbortSignal): Promise<void>;
   exec(script: string, signal?: AbortSignal): Promise<{ exitCode: number; stdout: string; stderr: string }>;
@@ -23,7 +22,7 @@ export const vercelBoxes: BoxProvider = {
     const sb = await Sandbox.getOrCreate({
       name: nameFor(conversationId),
       runtime: "python3.13",
-      // Same region as the app and the database. No internet: a script cannot send data anywhere.
+      // Same region as the app and database; deny-all so a script cannot send data out.
       region: "sin1",
       networkPolicy: "deny-all",
       persistent: true,
@@ -51,7 +50,6 @@ export const vercelBoxes: BoxProvider = {
       const sb = await Sandbox.get({ name: nameFor(conversationId) });
       await sb.delete({ deleteOrphanSnapshots: true });
     } catch (err) {
-      // Never made one for this chat.
       if (isNotFound(err)) return;
       throw err;
     }

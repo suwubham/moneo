@@ -7,7 +7,6 @@ import { RangePicker } from "./range-picker";
 const arrow =
   "grid size-9 place-items-center rounded-full border border-line bg-night-3 text-ink-soft transition-colors duration-300 ease-soft hover:border-steel hover:text-ink";
 
-// Arrows step a month; the middle opens a picker for any month (and, where allowed, any dates).
 export function MonthSwitch({
   month,
   href,
@@ -21,7 +20,6 @@ export function MonthSwitch({
 }) {
   const now = currentMonth().key;
   const next = shiftMonth(month, 1).key;
-  // Pages that can show any span get the calendar; month-only pages get the month grid.
   const picker = allowRange ? (
     <RangePicker base={href(month)} month={month} today={todayIso()} range={range} />
   ) : (

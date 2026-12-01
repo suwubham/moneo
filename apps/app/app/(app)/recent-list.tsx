@@ -10,7 +10,6 @@ import type { CategoryOption, Option } from "./transactions/transaction-form";
 import type { AccountOption } from "./transactions/transfer-form";
 import type { Row } from "./transactions/transactions-view";
 
-// The overview's latest transactions; each one opens the same edit drawer as the Transactions page.
 export function RecentList({
   rows,
   accounts,

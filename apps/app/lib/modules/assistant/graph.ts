@@ -9,8 +9,6 @@ import { systemPrompt } from "./prompts";
 import { financeTools } from "./tools";
 import type { TurnViews } from "./views";
 
-// agent ⇄ tools loop. With views, show_view draws from what the data tools found.
-// With a sandbox, the tools can save data into it and make_files runs scripts there.
 export function buildAssistantGraph(ctx: {
   userId: string;
   currency: string;

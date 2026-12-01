@@ -114,7 +114,6 @@ export function Features() {
             <h3 className={tileTitle}>Type it like a text.</h3>
             <p className={body}>Write what happened. Moneo turns it into a tidy entry for you to check and save.</p>
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              {/* It types itself out, then the entry's parts drop in (globals.css: .typed, .chip-in). */}
               <span className="typed relative overflow-hidden rounded-lg border border-line bg-night px-3 py-2 font-mono text-[.8rem]">
                 coffee 4.50 yesterday on visa
                 <span className="typed-cover" aria-hidden />

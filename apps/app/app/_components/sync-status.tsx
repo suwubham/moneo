@@ -8,7 +8,6 @@ import { useSync } from "./sync-provider";
 const pill =
   "rise-1 fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border px-4 py-2 font-mono text-[.78rem] shadow-[0_18px_40px_-20px_rgba(0,0,0,.6)] md:top-20 md:bottom-auto";
 
-// Says when the app is offline, how many changes are waiting, and when one could not be saved.
 export function SyncStatus() {
   const offline = useOffline();
   const { pending, syncing } = useSync();

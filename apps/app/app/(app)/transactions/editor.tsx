@@ -8,7 +8,7 @@ import type { Row } from "./transactions-view";
 
 export type Editing = { title: string; key: number } & ({ kind: "tx"; values: TxValues } | { kind: "transfer"; values: TransferValues });
 
-// What tapping a row opens: one side of a transfer opens the whole transfer, anything else opens as itself.
+// One side of a transfer opens the whole transfer.
 export function editorFor(t: Row): Editing {
   const n = toNumber(t.amount);
   const shared = { amount: plainAmount(n), description: t.description, occurredOn: t.occurredOn, note: t.note };
@@ -80,7 +80,7 @@ export function EditorForm({
   budgets: Option[];
   currency: string;
   today: string;
-  // A new entry can switch between money out, money in and move money (needs at least two accounts).
+  // Move money needs at least two accounts.
   onSwitch?: (next: Editing) => void;
   onDone: () => void;
 }) {
@@ -99,7 +99,6 @@ export function EditorForm({
 
 const sizes = { sm: "size-8 [&>svg]:size-4", md: "size-10 [&>svg]:size-[1.15rem]" } as const;
 
-// Stands in for the category icon on a transfer row.
 export function TransferIcon({ size = "md" }: { size?: keyof typeof sizes }) {
   return (
     <span aria-hidden className={`grid shrink-0 place-items-center rounded-full border border-line bg-night-3 text-ink-soft ${sizes[size]}`}>
@@ -108,7 +107,6 @@ export function TransferIcon({ size = "md" }: { size?: keyof typeof sizes }) {
   );
 }
 
-// "to Savings" on the side money leaves, "from Everyday" on the side it arrives.
 export function transferLabel(t: Pick<Row, "amount" | "transferAccountName">) {
   if (!t.transferAccountName) return "transfer";
   return toNumber(t.amount) < 0 ? `transfer to ${t.transferAccountName}` : `transfer from ${t.transferAccountName}`;

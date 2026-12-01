@@ -61,7 +61,7 @@ async function Account({ params, searchParams }: Pick<PageProps<"/accounts/[id]"
 
   const s = readSearch(await searchParams);
   const today = todayIso();
-  // The page's period, as the transactions below use it: a month, or custom dates (last day included).
+  // Same period as the transactions list below.
   const month = monthOf(s.month);
   const from = s.range?.from ?? month.start;
   const last = s.range?.to ?? shiftDays(month.end, -1);
@@ -77,7 +77,7 @@ async function Account({ params, searchParams }: Pick<PageProps<"/accounts/[id]"
   const net = toNumber(sum.moneyIn) - toNumber(sum.moneyOut);
   const periodLabel = s.range ? `${dayLabel(s.range.from, today)} – ${dayLabel(s.range.to, today)}` : monthLabel(s.month);
 
-  // The balance where the period ends leads; for a card or loan that is what you owe.
+  // A card or loan leads with what you owe, as a plain amount.
   const owed = isOwed(account.kind);
   const lead = endBal == null ? null : owed ? -endBal : endBal;
   const leadNote = owed && endBal != null ? (endBal < 0 ? "owed" : endBal > 0 ? "in credit" : "nothing owed") : null;

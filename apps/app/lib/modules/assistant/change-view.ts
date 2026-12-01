@@ -1,4 +1,4 @@
-// What a suggested-change card shows. Shared by the server and the chat, so no server code here.
+// Shared by the server and the chat, so no server code here.
 import type { AccountKind } from "@/lib/modules/accounts/constants";
 import type { ScheduleKind } from "@/lib/modules/schedules/schema";
 import type { ChangeKind, ChangeStatus } from "./schema";
@@ -10,16 +10,16 @@ export type TxView = {
   date: string;
   account: string;
   category: string | null;
-  // A picked budget it counts towards. Category and total budgets count by category on their own.
+  // Only a picked budget; category and total budgets count by category on their own.
   budget?: string | null;
   note: string | null;
   transfer?: boolean;
 };
 
-// Money moved between two of their own accounts. The amount is positive: it leaves `from` and arrives in `to`.
+// The amount is positive: it leaves `from` and arrives in `to`.
 export type TransferView = { description: string; amount: string; date: string; from: string; to: string; note: string | null };
 
-// A payment that repeats. The amount is positive; the kind says which way it goes. `next` is its first date.
+// The amount is positive; the kind says which way it goes. `next` is its first date.
 export type ScheduleView = {
   description: string;
   kind: ScheduleKind;

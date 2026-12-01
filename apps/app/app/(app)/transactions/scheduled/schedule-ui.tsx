@@ -33,7 +33,7 @@ export type ScheduleValues = {
   remaining: number | null;
 };
 
-// A due payment as the list shows it. `amount` is positive; the kind says which way it goes.
+// `amount` is positive; the kind says which way it goes.
 export type DueItem = {
   id: string;
   kind: ScheduleKind;
@@ -296,8 +296,6 @@ export function ScheduleAmount({ item, currency }: { item: Pick<DueItem, "kind" 
   );
 }
 
-// Payments due now and soon. Add writes the transaction (or both sides of a transfer) with the scheduled amount and
-// date; "change" opens the same with the amount and date to edit first; skip moves on without writing anything.
 export function DueList({ items, currency, today }: { items: DueItem[]; currency: string; today: string }) {
   return (
     <ul className="flex flex-col">
@@ -318,7 +316,6 @@ function DueRow({ item, currency, today }: { item: DueItem; currency: string; to
   const run = (fn: () => Promise<ActionState>) => start(async () => setState(isOffline(offline) ? needsConnection() : await fn()));
 
   return (
-    // On a wide screen the buttons sit on the payment's line; on a phone they drop below it.
     <li className="drop-in flex flex-col gap-2 border-t border-line py-3 first:border-0 first:pt-0 sm:flex-row sm:items-center sm:gap-5">
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
@@ -359,7 +356,6 @@ function DueRow({ item, currency, today }: { item: DueItem; currency: string; to
   );
 }
 
-// Add a due payment with a different amount or date: a bill that came in higher, a salary that landed a day late.
 function PayForm({ item, currency, today, onDone }: { item: DueItem; currency: string; today: string; onDone: () => void }) {
   const offline = useOffline();
   const [state, setState] = useState<ActionState>(null);

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { shiftDays } from "@/lib/core/dates";
 import { amountInput, withSign } from "@/lib/core/money";
 
-// What the model returns for one email. Nothing here is trusted until settleDraft has checked it.
+// Untrusted until settleDraft has checked it.
 export const draftSchema = z.object({
   isTransaction: z.boolean().describe("true only for money that moved: a purchase, payment, withdrawal, refund, transfer or deposit"),
   direction: z.enum(["out", "in"]).describe("out = money spent or paid, in = money received or refunded"),
@@ -34,8 +34,7 @@ export type Settled = {
 
 const clip = (s: string | null | undefined, n: number) => s?.trim().slice(0, n) || null;
 
-// Checks the model's reading against the person's own data. Unknown ids become null; a missing account, a bad
-// amount or date, or another currency means the person has to look at it.
+// Unknown ids become null; a missing account, bad amount or date, or another currency means the person must look.
 export function settleDraft(
   draft: Draft,
   ctx: { accountIds: string[]; categoryIds: string[]; currency: string; today: string },
@@ -63,9 +62,8 @@ export function settleDraft(
   };
 }
 
-// Gmail checks a new forwarding address before it forwards anything. It now sends a link to confirm with; older
-// emails carried a code to paste back into Gmail. Returns the link, or the code. Only Gmail's own confirm link is
-// taken, since anyone who knows the address can send mail that claims to be from Google.
+// Returns Gmail's forwarding confirm link, or the code older emails carried. Only Gmail's own link is taken,
+// since anyone who knows the address can send mail that claims to be from Google.
 export function gmailForwardingCode(from: string | null | undefined, subject: string | null | undefined, text: string): string | null {
   if (!from?.toLowerCase().includes("forwarding-noreply@google.com")) return null;
   return (

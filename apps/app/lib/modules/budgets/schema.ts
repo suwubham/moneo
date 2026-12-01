@@ -4,10 +4,8 @@ import { id, money, timestamps } from "../../db/columns";
 import { categories } from "../categories/schema";
 import { profiles } from "../profiles/schema";
 
-// Monthly limits of three kinds:
-// - category: spending in one expense category (one budget per category keeps progress maths simple)
-// - total: all spending (one per person)
-// - picked: only the transactions the person adds to it, by name
+// category: one expense category (one budget each keeps progress maths simple); total: all spending, one per
+// person; picked: only the transactions the person adds to it.
 export const budgetKinds = ["category", "total", "picked"] as const;
 export type BudgetKind = (typeof budgetKinds)[number];
 
@@ -35,9 +33,8 @@ export const budgets = pgTable(
 
 export type Budget = typeof budgets.$inferSelect;
 
-// A budget's limit over time. A row says "from this month on, the limit is this", so past months keep the limit
-// they were judged against. Rows appear only once a limit changes; until then budgets.amount covers every month.
-// The first change also writes the old amount from BASE_MONTH, so the months before it keep their limit.
+// A row means "from this month on, the limit is this", so past months keep the limit they were judged against.
+// Until the first change budgets.amount covers every month; that change also writes the old amount from BASE_MONTH.
 export const BASE_MONTH = "0001-01";
 
 export const budgetLimits = pgTable(
@@ -50,7 +47,7 @@ export const budgetLimits = pgTable(
     budgetId: uuid("budget_id")
       .notNull()
       .references(() => budgets.id, { onDelete: "cascade" }),
-    // "YYYY-MM": the first month this limit applies to.
+    // "YYYY-MM", the first month this limit applies to.
     fromMonth: text("from_month").notNull(),
     amount: money("amount").notNull(),
     ...timestamps(),

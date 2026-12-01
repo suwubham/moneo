@@ -6,7 +6,7 @@ import { categories } from "../categories/schema";
 import { profiles } from "../profiles/schema";
 import { transactions } from "../transactions/schema";
 
-// One private address per person: mail sent to <token>@<inbound domain> is theirs. A new token retires the old address.
+// Mail to <token>@<inbound domain> is the person's. A new token retires the old address.
 export const inboxes = pgTable("inboxes", {
   userId: text("user_id")
     .primaryKey()
@@ -15,8 +15,7 @@ export const inboxes = pgTable("inboxes", {
   ...timestamps(),
 });
 
-// What something in a bank email means, in the person's words: "Corner Store" → "Snacks, category Food",
-// or "card ending 1234" → "my savings account". Every hint goes into the prompt that reads their emails.
+// The person's notes on their bank emails ("card ending 1234" is my savings). Every hint goes into the prompt.
 export const inboxHints = pgTable(
   "inbox_hints",
   {
@@ -31,11 +30,8 @@ export const inboxHints = pgTable(
   (t) => [index("ix_inbox_hints_user").on(t.userId), uniqueIndex("uq_inbox_hints_user_subject").on(t.userId, sql`lower(${t.subject})`)],
 );
 
-// - added: became a transaction
-// - review: the model's reading did not pass every check, so it waits for the person, already filled in
-// - unread: not a transaction (a statement, an offer, a code)
-// - code: Gmail's forwarding check, holding its confirm link (or, in older emails, a code to paste back into Gmail)
-// - dismissed: the person put it away
+// review: failed a check, waits for the person already filled in; unread: not a transaction (a statement, an
+// offer); code: Gmail's forwarding check, holding its confirm link or code.
 export const inboxEmailStatuses = ["added", "review", "unread", "code", "dismissed"] as const;
 export type InboxEmailStatus = (typeof inboxEmailStatuses)[number];
 

@@ -7,7 +7,7 @@ const order: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 
 const json = settings.environment === "production" || settings.environment === "preview";
 const min = order[json ? "info" : "debug"];
 
-// Log the kind of thing that happened. Never emails, names, amounts, descriptions or message text.
+// Never log emails, names, amounts, descriptions or message text.
 function write(level: Level, msg: string, fields?: Fields, err?: unknown) {
   if (order[level] < min) return;
   const error = err instanceof Error ? { error: err.message, stack: err.stack } : undefined;

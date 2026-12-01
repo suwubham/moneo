@@ -1,10 +1,8 @@
-// Copies one person's data from production into the local database, under the local user's id, so a real problem
-// can be looked at and fixed locally first. Production is only read. Logs table names and row counts, never data.
-//
+// Copies one person's production data into the local database under the local user's id. Production is only read;
+// logs table names and row counts, never data. The local user's rows are replaced.
 //   npm run db:pull-prod -- [--from <prod user id>] [--to <local user id>] [--dry-run]
-//
 // Production comes from .env.prod (`vercel env pull .env.prod --environment=production`), local from .env.local.
-// Either id may be left out when that database has exactly one profile. The local user's rows are replaced.
+// Either id may be left out when that database has exactly one profile.
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import postgres from "postgres";
@@ -44,7 +42,6 @@ async function main() {
   const prodUrl = env(".env.prod").DATABASE_URL_UNPOOLED || env(".env.prod").DATABASE_URL;
   const localUrl = env(".env.local").DATABASE_URL;
   if (!prodUrl || !localUrl) throw new Error("need DATABASE_URL in both .env.prod and .env.local");
-  // Only ever write to this machine.
   if (!["localhost", "127.0.0.1", "::1"].includes(hostOf(localUrl))) throw new Error("the target is not a local database; stopping");
   if (hostOf(prodUrl) === hostOf(localUrl)) throw new Error("source and target are the same database; stopping");
 
@@ -82,7 +79,6 @@ async function main() {
       for (const d of data) {
         if (d.count === 0) continue;
         const owner = d.table === "profiles" ? "id" : "user_id";
-        // Every row moves to the local user's id; everything else is copied as is.
         const pick = d.cols.map((c) => (c === owner ? tx`${to}` : tx`${tx(c)}`));
         const list = pick.reduce((acc, part, i) => (i === 0 ? tx`${part}` : tx`${acc}, ${part}`));
         await tx`

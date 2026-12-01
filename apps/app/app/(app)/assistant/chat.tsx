@@ -16,13 +16,12 @@ type Msg = {
   content: string;
   tools: string[];
   files?: FileMeta[];
-  // The A2UI messages for this reply's views and suggested changes, in the order they came.
   ui?: UiMessage[];
   // Pictures sent in this session (shown as thumbnails), or how many came with a stored message.
   pictures?: string[];
   images?: number;
   live?: boolean;
-  // The reply was stored. Stored messages always are; one that stopped first loses its suggested changes.
+  // One that stopped before it was stored loses its suggested changes.
   stored?: boolean;
   failed?: string;
 };
@@ -30,7 +29,7 @@ type Msg = {
 const MAX_PICTURES = 4;
 const MAX_SIDE = 2048;
 
-// Shrinks a picture in the browser to a JPEG data URL under about 1 MB, so four fit in one request.
+// Under about 1 MB, so four fit in one request.
 async function shrink(file: Blob): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
@@ -108,12 +107,10 @@ export function Chat({
   const idRef = useRef(conversationId);
   const abortRef = useRef<AbortController | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
-  // Whether the page follows the chat as it grows. A new chat starts at the top, with its starters.
+  // A new chat starts at the top, with its starters.
   const follow = useRef(initial.length > 0);
 
-  // The page keeps to the bottom while a reply streams in, but only while the person is there: scrolling up to read
-  // stops it, and getting back to the bottom starts it again. The page is what scrolls, and the composer and the note
-  // under the list are part of it, so "the bottom" is the page's own bottom, not the end of the list.
+  // The page is what scrolls (composer and note included), so "the bottom" is the page's own bottom, not the list's end.
   useEffect(() => {
     const page = document.documentElement;
     const atBottom = () => page.scrollHeight - innerHeight - scrollY < 80;
@@ -124,8 +121,7 @@ export function Chat({
       else if (scrollY < lastY) follow.current = false;
       lastY = scrollY;
     }
-    // Anything that makes the page taller (a word, a picture, a file loading) keeps it at the bottom. "instant",
-    // because the page has scroll-behavior: smooth, and a smooth scroll per word lags behind and fights the reader.
+    // "instant": the page has scroll-behavior: smooth, and a smooth scroll per word lags behind and fights the reader.
     const grown = new ResizeObserver(() => {
       if (follow.current) scrollTo({ top: page.scrollHeight, behavior: "instant" });
     });

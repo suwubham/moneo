@@ -133,7 +133,6 @@ export function DeleteEverything({ siteUrl }: { siteUrl: string }) {
 
 type Cat = { id: string; name: string; icon: string | null; color: string | null };
 
-// A chip per category; tapping it opens an editor for name, icon and colour.
 export function CategoryChip({ category }: { category: Cat }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);

@@ -108,7 +108,7 @@ export function AccountForm({ account, onDone }: { account?: AccountValues; onDo
           id="openingBalance"
           name="openingBalance"
           inputMode="decimal"
-          // A card or loan saves what you owe as a negative balance; here it reads as a plain amount.
+          // Owed balances are stored negative; the form shows a plain amount.
           defaultValue={account ? (isOwed(account.kind) ? account.openingBalance.replace(/^-/, "") : account.openingBalance) : ""}
           placeholder="0.00"
           className={`${input} tabular-nums`}

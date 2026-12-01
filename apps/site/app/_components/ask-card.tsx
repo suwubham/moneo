@@ -2,7 +2,6 @@
 
 import { type CSSProperties, useEffect, useState, useSyncExternalStore } from "react";
 
-// The hero's "someone to ask": a question types itself, the assistant says what it looked at, then answers.
 // Made-up numbers that agree with the demo below. Nothing is sent anywhere.
 const QUESTIONS = [
   {

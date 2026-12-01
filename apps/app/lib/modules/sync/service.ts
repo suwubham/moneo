@@ -8,7 +8,6 @@ import { getBudgetProgress, getPickedBudgets } from "@/lib/modules/budgets/servi
 import { getCategories } from "@/lib/modules/categories/service";
 import { createTransactionOnce, deleteTransaction, getTransactions, transactionInput, updateTransaction } from "@/lib/modules/transactions/service";
 
-// What the device keeps so the app can show something without a connection: balances, budgets and recent rows.
 export async function getSnapshot(userId: string, currency: string) {
   const today = todayIso();
   const month = currentMonth();
@@ -61,7 +60,6 @@ export async function applyOps(userId: string, ops: z.infer<typeof syncBody>["op
     try {
       if (op.kind === "delete") {
         await deleteTransaction(userId, op.id).catch((err) => {
-          // Already gone is what a delete wants.
           if (!(err instanceof AppError && err.status === 404)) throw err;
         });
       } else {

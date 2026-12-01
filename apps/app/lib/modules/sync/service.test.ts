@@ -45,7 +45,6 @@ describe("offline sync against Postgres", { skip: !hasDb && "no DATABASE_URL" },
     const res = await applyOps(me, [
       { opId: randomUUID(), kind: "update", id, input: { ...input(account, "Green tea"), amount: "15" } },
       { opId: randomUUID(), kind: "delete", id },
-      // Deleting what is already gone is fine.
       { opId: randomUUID(), kind: "delete", id },
     ]);
     assert.deepEqual(

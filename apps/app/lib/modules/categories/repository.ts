@@ -24,7 +24,6 @@ export async function insertCategories(
   rows: { userId: string; name: string; kind: CategoryKind; icon?: string | null; color?: string | null }[],
 ) {
   if (rows.length === 0) return [];
-  // New categories go after the person's existing ones, in the order given.
   const start = (userId: string) => sql`(select coalesce(max(${categories.position}) + 1, 0) from ${categories} where ${categories.userId} = ${userId})`;
   return c
     .insert(categories)
@@ -42,7 +41,7 @@ export async function patchCategory(c: Conn, userId: string, id: string, patch: 
   return row ?? null;
 }
 
-// For imports: gives a look to categories that have none yet, matched by name.
+// Only categories with no look yet, matched by name.
 export async function fillLook(c: Conn, userId: string, rows: { name: string; icon: string; color: string }[]) {
   for (const r of rows) {
     await c

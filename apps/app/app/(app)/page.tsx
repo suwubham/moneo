@@ -60,7 +60,6 @@ function OverviewSkeleton() {
   );
 }
 
-// Percent change against last month, or null when there is nothing to compare with.
 function change(now: number, before: number) {
   return before > 0 ? Math.round(((now - before) / before) * 100) : null;
 }
@@ -90,8 +89,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
   const month = monthOf(key);
   const isNow = key === currentMonth().key;
   const today = todayIso();
-  // The six-month charts move in fixed blocks that end on this month, so tapping an older month in them
-  // keeps the same six on screen (and this month one tap away). One month more is read for the comparison.
+  // Fixed six-month blocks, so tapping an older month in the charts keeps the same six on screen.
   const windowEnd = shiftMonth(currentMonth().key, -6 * Math.floor(monthsBetween(key, currentMonth().key) / 6));
 
   const [accounts, flow, top, budgets, recent, pace, historyOf, categories, picked, due] = await Promise.all([
@@ -173,7 +171,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
           </div>
         </section>
 
-        {/* The whole tile opens this month's money in. Hover changes colour only: the rise animation owns transform. */}
+        {/* Hover changes colour only: the rise animation owns transform. */}
         <Link
           href={`${txHref}&type=in`}
           style={{ "--i": 1 } as React.CSSProperties}
@@ -202,7 +200,7 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
           </div>
         </Link>
 
-        {/* The whole tile opens this month's money out. Hover changes colour only: the rise animation owns transform. */}
+        {/* Hover changes colour only: the rise animation owns transform. */}
         <Link
           href={`${txHref}&type=out`}
           style={{ "--i": 2 } as React.CSSProperties}

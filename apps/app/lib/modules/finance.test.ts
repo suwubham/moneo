@@ -75,8 +75,7 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
       { month: "2026-10", moneyIn: 2000, moneyOut: 42.5 },
     ]);
 
-    // Saving twice keeps one budget. A changed limit only counts from today's month on (tested below with real dates),
-    // so this October check saves the same limit both times and does not break once October is past.
+    // Same limit both times: a changed limit counts from today's month, so this would break once October is past.
     await saveBudget(me, { kind: "category", categoryId: dining.id, amount: "40.00" });
     await saveBudget(me, { kind: "category", categoryId: dining.id, amount: "40.00" });
     const progress = await getBudgetProgress(me, oct);
@@ -103,7 +102,6 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
     await createTransaction(id, { ...base, categoryId: dining.id, amount: "40.00", description: "Dinner", budgetId: trip.id });
     await createTransaction(id, { ...base, categoryId: dining.id, amount: "10.00", description: "Snack" });
     await createTransaction(id, { ...base, categoryId: null, amount: "300.00", description: "To savings", excludeFromBudgets: true });
-    // Money back on a picked budget lowers what it spent; it does not touch the other budgets.
     await createTransaction(id, { ...base, direction: "in", categoryId: null, amount: "15.00", description: "Friend paid their share", budgetId: trip.id });
 
     const got = await getBudgetProgress(id, oct);
@@ -117,7 +115,6 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
       ],
     );
 
-    // Only picked budgets can hold transactions, and only your own.
     const total = got.find((b) => b.kind === "total")!;
     await assert.rejects(
       createTransaction(id, { ...base, categoryId: null, amount: "1.00", description: "x", budgetId: total.id }),
@@ -144,7 +141,7 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
     const balances = Object.fromEntries((await getAccounts(id)).map((a) => [a.name, a.balance]));
     assert.deepEqual(balances, { Everyday: "380.00", Savings: "200.00" });
 
-    // Each row carries its own account's balance just after it. The two sides of a transfer share a time, so sort to compare.
+    // The two sides of a transfer share a time, so sort to compare.
     const rows = await getTransactions(id, {}, { limit: 10, offset: 0 });
     assert.deepEqual(
       rows.map((r) => [r.description, r.amount, r.balance, r.transferAccountName]).sort(),
@@ -156,16 +153,13 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
       ],
     );
     assert.deepEqual([rows[0].description, rows[3].description], ["Lunch", "Payroll"]);
-    // A filter hides rows but not the balance they built up.
     const [lunch] = await getTransactions(id, { q: "lunch" }, { limit: 10, offset: 0 });
     assert.equal(lunch.balance, "380.00");
 
-    // Across accounts a transfer is neither in nor out; for one account it is.
     assert.deepEqual(await getTotals(id, { from: oct.start, to: oct.end }), { count: 4, moneyIn: "500.00", moneyOut: "20.00" });
     assert.deepEqual(await getTotals(id, { from: oct.start, to: oct.end, accountId: everyday.id }), { count: 3, moneyIn: "500.00", moneyOut: "220.00" });
     assert.deepEqual(await getSpendingByCategory(id, oct), [{ categoryId: null, name: "Uncategorised", icon: null, color: null, spent: "20.00", count: 1 }]);
 
-    // Its rows change only through the transfer, together.
     const leg = rows.find((r) => r.transferId && r.amount === "200.00")!;
     await assert.rejects(
       updateTransaction(id, leg.id, { ...base, accountId: savings.id, direction: "in", amount: "1.00", occurredOn: "2026-10-02", description: "x" }),
@@ -176,7 +170,6 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
     await assert.rejects(createTransfer(id, { ...move, toAccountId: everyday.id }));
     await assert.rejects(createTransfer(other, move), (e: AppError) => e.status === 404);
 
-    // Deleting one side deletes both.
     await deleteTransaction(id, leg.id);
     assert.equal((await getTransactions(id, {}, { limit: 10, offset: 0 })).length, 2);
     await deleteAllData(id);
@@ -186,7 +179,6 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
     const id = `${me}_card`;
     await getProfile(id);
     const bank = await createAccount(id, { name: "Bank", kind: "checking", openingBalance: "1000.00" });
-    // Typed as a plain amount; saved as owed.
     const card = await createAccount(id, { name: "Card", kind: "credit", openingBalance: "250.00" });
     assert.equal(card.openingBalance, "-250.00");
     await updateAccount(id, card.id, { name: "Card", kind: "credit", openingBalance: "-250.00" });
@@ -198,7 +190,6 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
     const accounts = await getAccounts(id);
     assert.deepEqual(Object.fromEntries(accounts.map((a) => [a.name, a.balance])), { Bank: "700.00", Card: "0.00" });
     assert.deepEqual(balanceSplit(accounts), { have: 700, owed: 0, net: 700, hasOwed: true });
-    // The dinner is spending once, when it was bought; paying the card is neither in nor out.
     assert.deepEqual(await getTotals(id, { from: oct.start, to: oct.end }), { count: 3, moneyIn: "0.00", moneyOut: "50.00" });
     assert.deepEqual(
       (await getSpendingByCategory(id, oct)).map((r) => [r.name, r.spent]),
@@ -218,7 +209,6 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
       { have: 1500.3, owed: 1450.3, net: 50, hasOwed: true },
     );
     assert.equal(balanceSplit([{ kind: "cash", balance: "5" }]).hasOwed, false);
-    // A card in credit adds to what you have; "you owe" never goes below zero.
     assert.deepEqual(balanceSplit([{ kind: "checking", balance: "100" }, { kind: "credit", balance: "20" }]), { have: 120, owed: 0, net: 120, hasOwed: true });
   });
 
@@ -231,7 +221,6 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
     const row = { categoryId: fix.id, note: null, occurredOn: "2026-10-07", description: "Moving money" };
     await createTransaction(id, { ...row, accountId: a.id, direction: "out", amount: "20000.00" });
     await createTransaction(id, { ...row, accountId: b.id, direction: "in", amount: "20000.00" });
-    // Not pairs: another description, the same account, or a different day.
     await createTransaction(id, { ...row, accountId: b.id, direction: "in", amount: "50.00", description: "Refund" });
     await createTransaction(id, { ...row, accountId: a.id, direction: "out", amount: "50.00", description: "Shop" });
     await createTransaction(id, { ...row, accountId: a.id, direction: "out", amount: "10.00" });
@@ -275,10 +264,8 @@ describe("finance modules against Postgres", { skip: !hasDb && "no DATABASE_URL"
         [120, 200],
       ],
     );
-    // Progress for a month uses that month's limit.
     assert.equal((await getBudgetProgress(id, last))[0].amount, "100.00");
     assert.equal((await getBudgetProgress(id, now))[0].amount, "200.00");
-    // Saving the same amount again records nothing new.
     await updateBudget(id, budget.id, { amount: "200.00" });
     assert.equal((await getBudgetProgress(id, last))[0].amount, "100.00");
     await deleteAllData(id);

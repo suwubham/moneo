@@ -11,21 +11,20 @@ const schema = z.object({
   // Previews migrate their own branch on build and refuse to run against this host.
   productionDbHost: opt,
 
-  // Gemini on Vertex AI. An empty project turns every AI feature off; the rest of the app keeps working.
+  // Empty turns every AI feature off; the rest of the app keeps working.
   gcpProject: opt,
   gcpLocation: z.preprocess(blank, z.string().default("global")),
-  // Service account key as JSON. Empty falls back to Application Default Credentials (gcloud login locally).
+  // Service account key JSON. Empty falls back to Application Default Credentials.
   googleCredentialsJson: opt,
   aiModel: z.preprocess(blank, z.string().default("gemini-3.6-flash")),
   aiHourlyLimit: z.preprocess(blank, z.coerce.number().int().positive().default(60)),
 
-  // Bank emails forwarded to <token>@<inboundDomain> arrive through Resend and a model reads them.
-  // Any of the three empty, or the AI switched off, turns it off.
+  // Inbound bank email via Resend: any of the three empty, or AI off, turns it off.
   resendApiKey: opt,
   resendWebhookSecret: opt,
   inboundDomain: opt,
 
-  // Charts and files: scripts run in a Vercel Sandbox (signs in with VERCEL_OIDC_TOKEN), files are kept in Cloudflare R2.
+  // Vercel Sandbox signs in with VERCEL_OIDC_TOKEN; files are kept in Cloudflare R2.
   sandbox: z.preprocess(blank, z.literal("on").optional()),
   sandboxHourlyLimit: z.preprocess(blank, z.coerce.number().int().positive().default(20)),
   r2AccountId: opt,
@@ -68,7 +67,6 @@ export const settings = loadSettings();
 export const isProduction = settings.environment === "production";
 export const aiEnabled = Boolean(settings.gcpProject);
 export const inboundEnabled = aiEnabled && Boolean(settings.resendApiKey && settings.resendWebhookSecret && settings.inboundDomain);
-// Off unless the assistant is on, APP_SANDBOX=on and every R2 setting is filled in.
 export const sandboxEnabled =
   aiEnabled &&
   settings.sandbox === "on" &&

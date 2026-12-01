@@ -10,7 +10,6 @@ const longFmt = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", 
 const cell =
   "rounded-full py-2 font-mono text-[.8rem] transition-colors duration-200 ease-soft disabled:pointer-events-none disabled:opacity-30";
 
-// A year at a glance: pick any month up to this one.
 export function MonthPicker({ base, month, now }: { base: string; month: string; now: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();

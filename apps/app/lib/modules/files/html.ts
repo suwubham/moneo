@@ -1,12 +1,9 @@
-// Pages the model makes are untrusted. This head goes before the model's HTML, so the browser reads our
-// Content-Security-Policy first: no network at all, only inline script and style. A later <meta> can only
-// tighten it, and a <head> after ours is ignored. The downloaded copy keeps it too.
+// Model pages are untrusted. Our CSP goes first: no network, only inline script and style. A later <meta> can
+// only tighten it, and a <head> after ours is ignored.
 export const pageCsp =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'";
 
-// The app's colours and a few ready-made styles, so a page reads as part of the chat. The card sets data-theme
-// on <html> to match, and adds the app's own fonts as "Moneo Sans", "Moneo Mono" and "Moneo Serif" (withTheme).
-// MAKE_FILES in assistant/tools.ts teaches the model these names: change both together.
+// MAKE_FILES in assistant/tools.ts teaches the model these names and the Moneo fonts withTheme adds: change both together.
 const tokens = `:root{color-scheme:dark;--night:#001b29;--night-2:#00263a;--night-3:#003049;--line:#2a4a5c;--ink:#fdf0d5;--ink-soft:#b3bcc0;--ash:#3f6178;--accent:#ef4a55;--steel:#669bbc;--frost:#a8cbe0;--amber:#e8c38a;--chart-in:#3987e5;--chart-out:#d95926;--cat-1:#3987e5;--cat-2:#d95926;--cat-3:#199e70;--cat-4:#c98500;--cat-5:#d55181;--cat-6:#2f9a2f;--cat-7:#9085e9;--cat-8:#e66767;--font-sans:"Moneo Sans","Helvetica Neue",Arial,system-ui,sans-serif;--font-mono:"Moneo Mono",ui-monospace,Menlo,monospace;--font-serif:"Moneo Serif",Georgia,serif}
 :root[data-theme="light"]{color-scheme:light;--night:#fdf0d5;--night-2:#f7e4bf;--night-3:#f0d9ab;--line:#d6c7a6;--ink:#003049;--ink-soft:#3e5a6b;--ash:#9ba9ad;--accent:#c1121f;--steel:#2b6388;--frost:#003049;--amber:#780000;--chart-in:#2a78d6;--chart-out:#c4521f;--cat-1:#2a78d6;--cat-2:#c4521f;--cat-3:#12855c;--cat-4:#a66f00;--cat-5:#c2457a;--cat-6:#008300;--cat-7:#6250d6;--cat-8:#d03a3a}
 *{box-sizing:border-box}
@@ -39,7 +36,7 @@ button,input,select{font:inherit;color:inherit}
 button{border:1px solid var(--line);background:var(--night-3);border-radius:999px;padding:6px 14px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}`;
 
-// Tells the card in the chat how tall the page is, so it shows without an inner scrollbar.
+// Lets the chat card grow to fit, with no inner scrollbar.
 const height = `<script>(function(){var s=function(){parent.postMessage({moneoHeight:document.documentElement.scrollHeight},"*")};addEventListener("load",s);if(window.ResizeObserver)new ResizeObserver(s).observe(document.documentElement)})()</script>`;
 
 export const pageHead = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${pageCsp}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${tokens}</style>${height}</head>`;
@@ -49,9 +46,8 @@ export function wrapHtml(html: string) {
   return pageHead + html.replace(/^\s*<!doctype[^>]*>/i, "");
 }
 
-// The chat renders a stored page with the viewer's theme, the app's fonts as data: URLs (the policy allows no
-// other font source), no padding and no scrolling, since the frame grows to fit: older pages and any page that
-// sets its own overflow get it too. All of it goes in just after our policy, which stays the first thing the browser reads.
+// Fonts go in as data: URLs, the only font source the policy allows. The !important rules also reach older pages
+// and pages that set their own overflow. All of it goes after our policy, which must stay first.
 export function withTheme(page: string, theme: "light" | "dark", fonts = "") {
   const start = "<!doctype html><html><head>";
   const policy = `content="${pageCsp}">`;

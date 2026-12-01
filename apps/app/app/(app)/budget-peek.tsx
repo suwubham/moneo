@@ -16,7 +16,6 @@ function txHref(b: Peek, month: string) {
   return `/transactions?month=${month}`;
 }
 
-// A budget row on the overview that opens its last six months side by side, each against the limit it had.
 export function BudgetPeek({
   budget,
   history,

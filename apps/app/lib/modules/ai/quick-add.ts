@@ -18,7 +18,7 @@ const draftSchema = z.object({
 
 export type Draft = z.infer<typeof draftSchema>;
 
-// Turns "coffee 4.50 yesterday on visa" into a form draft. The person still reviews and saves it.
+// Only a form draft: the person still reviews and saves it.
 export async function draftTransaction(userId: string, text: string): Promise<Draft> {
   const [accounts, categories, recent] = await Promise.all([
     getAccounts(userId),

@@ -15,7 +15,6 @@ export const SANDBOX_ROWS = 5000;
 const RUNS_PER_TURN = 3;
 const FILES_PER_RUN = 3;
 const MAX_BYTES = 2 * 1024 * 1024;
-// The figures a script worked out for a view. Small: a view shows a handful of rows.
 const VIEW_FILE = "view.json";
 const MAX_VIEW_BYTES = 256 * 1024;
 const OUTPUT_CHARS = 2000;
@@ -32,8 +31,7 @@ export type FileMeta = { id: string; name: string; kind: FileKind; bytes: number
 type Deps = { boxes: BoxProvider; store: FileStore };
 const live: Deps = { boxes: vercelBoxes, store: r2Store };
 
-// What a sandbox gets from a transaction: everything a chart or list needs, names included, so a view can say
-// "Ghar Kharcha" rather than a category. No ids of the row or the user, no timestamps.
+// Names included so a view can show them. No ids of the row or the user, no timestamps.
 export function sandboxTransactions(rows: TxRow[]) {
   return rows.map((t) => ({
     date: t.occurredOn,
@@ -51,8 +49,7 @@ export function sandboxTransactions(rows: TxRow[]) {
   }));
 }
 
-// One per chat turn, made inside the request and handed to the tools, never kept at module level:
-// it holds this person's sandbox and the files this turn made.
+// Made per request, never kept at module level: it holds this person's sandbox and files.
 export function turnSandbox(userId: string, conversationId: string, deps: Deps = live) {
   let opening: Promise<Box> | null = null;
   let names: Set<string> | null = null;
@@ -70,7 +67,7 @@ export function turnSandbox(userId: string, conversationId: string, deps: Deps =
     }
   }
 
-  // The first save of a turn also refreshes the lookups, so a script can show names, not ids.
+  // Refreshing lookups on the first save lets a script show names, not ids.
   async function existing(box: Box, signal?: AbortSignal) {
     if (names) return names;
     const [listed, accounts, categories] = await Promise.all([
@@ -108,7 +105,7 @@ export function turnSandbox(userId: string, conversationId: string, deps: Deps =
       return opening !== null;
     },
 
-    // Writes one tool's result into data/ and returns the path. The server picks the name.
+    // The server picks the file name, not the model.
     async save(tool: string, args: Record<string, unknown>, rows: unknown, count: number, signal?: AbortSignal) {
       const started = Date.now();
       const box = await open(signal);
@@ -123,8 +120,7 @@ export function turnSandbox(userId: string, conversationId: string, deps: Deps =
       return `data/${name}`;
     },
 
-    // Runs the model's script against data/ and keeps what it wrote to out/.
-    // out/view.json is not a file: it comes back as `view`, data for a view the chat draws.
+    // out/view.json comes back as `view`, data for a view the chat draws, not as a file.
     async run(code: string, signal?: AbortSignal): Promise<{ text: string; made: FileMeta[]; view?: unknown }> {
       if (runs >= RUNS_PER_TURN) return { text: "Run limit for this message reached. Answer with what you have.", made: [] };
       if (settings.environment === "production") {
@@ -200,7 +196,7 @@ export function pickFiles(found: { name: string; size: number }[]) {
   const keep: { name: string; size: number }[] = [];
   const skipped: { name: string; why: string }[] = [];
   for (const f of found) {
-    // Old chats still show their .html views, but new ones are drawn with show_view, not made as pages.
+    // .html is refused: views are drawn with show_view.
     if (!/^[\w.-]{1,80}$/.test(f.name) || !kinds[ext(f.name)] || ext(f.name) === "html") skipped.push({ name: f.name, why: "only .csv and .json files with plain names are kept" });
     else if (f.size > MAX_BYTES) skipped.push({ name: f.name, why: "over 2 MB" });
     else if (keep.length >= FILES_PER_RUN) skipped.push({ name: f.name, why: `only ${FILES_PER_RUN} files per run` });

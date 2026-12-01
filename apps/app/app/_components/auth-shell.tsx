@@ -1,7 +1,7 @@
 import { ClerkLoading } from "@clerk/nextjs";
 import { Suspense } from "react";
 
-// Letters rise one after another; the heading keeps a real aria-label for screen readers.
+// The heading keeps a real aria-label for screen readers.
 function Letters({ text, start = 0 }: { text: string; start?: number }) {
   return [...text].map((ch, i) => (
     <span key={i} className="letter inline-block" style={{ "--i": start + i } as React.CSSProperties}>

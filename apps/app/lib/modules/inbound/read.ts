@@ -13,7 +13,6 @@ type Context = {
 // Long enough for any alert, short enough that a newsletter does not cost much.
 const MAX_TEXT = 6000;
 
-// One bank email in, one transaction draft out. The person's hints steer the name, account and category.
 export async function readEmail(text: string, subject: string | null | undefined, ctx: Context): Promise<Draft> {
   const email = `${subject ? `Subject: ${subject}\n\n` : ""}${text}`.slice(0, MAX_TEXT).replaceAll('"""', "'''");
   const prompt = `Read one email a person forwarded from their bank and turn it into a transaction.

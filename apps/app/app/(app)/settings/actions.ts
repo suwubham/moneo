@@ -97,7 +97,6 @@ export async function newAddressAction(): Promise<ActionState<string>> {
   });
 }
 
-// Adds a hint, or changes one when the form carries its id.
 export async function saveHintAction(_: ActionState, form: FormData): Promise<ActionState> {
   return runAction("save_hint", async () => {
     const { id: userId } = await requireUser();

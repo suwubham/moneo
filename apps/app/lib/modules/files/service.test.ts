@@ -132,11 +132,9 @@ describe("chat sandbox files against Postgres", { skip: !hasDb && "no DATABASE_U
     assert.ok(sb.fs.has("data/accounts.json") && sb.fs.has("data/categories.json"));
     assert.equal(box.data.length, 2);
 
-    // A later turn sees what is already there and does not write over it.
     const next = turnSandbox(me, chat, deps);
     assert.equal(await next.save("search_transactions", {}, [], 0), "data/search_transactions_3.json");
 
-    // view.json comes back as data for a view, not as a file; views are no longer made as .html pages.
     const { text, made, view } = await box.run("print('hi')");
     assert.deepEqual(made.map((f) => f.name), ["spend.csv"]);
     assert.deepEqual(view, { total: "5.00" });

@@ -1,4 +1,4 @@
-// Queues changes made without a connection and sends them when it returns. Browser only.
+// Browser only.
 import { type Op, type OpInput, type Snapshot, clearAll, deleteOp, listOps, loadSnapshot, putOp, saveSnapshot } from "./store";
 
 export type SyncState = {

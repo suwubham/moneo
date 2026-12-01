@@ -89,7 +89,6 @@ test("parts named but not written yet go out as frames, and the real part takes 
     ],
   );
   assert.deepEqual(rw.pending().sort(), ["flow_chart", "spent", "title"]);
-  // What is kept is one version of each part.
   assert.equal(rw.parts().filter((c) => c.id === "figures").length, 1);
 });
 

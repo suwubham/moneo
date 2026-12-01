@@ -75,7 +75,7 @@ export function dailySpend(c: Conn, userId: string, r: Range) {
     .orderBy(transactions.occurredOn);
 }
 
-// Net change per account per day from `from` on, plus each account's balance just before it.
+// Plus each account's balance just before `from`.
 export function dailyNet(c: Conn, userId: string, accountIds: string[], from: string) {
   return c
     .select({
@@ -101,7 +101,7 @@ export function balancesBefore(c: Conn, userId: string, from: string) {
     .groupBy(accounts.id);
 }
 
-// Money in and out over a range, counted the way monthlyFlow counts it (transfers left out of budgets are not).
+// Counted like monthlyFlow: transfers left out of budgets are not money in or out.
 export async function flowTotals(c: Conn, userId: string, r: Range) {
   const [row] = await c
     .select({
@@ -113,7 +113,6 @@ export async function flowTotals(c: Conn, userId: string, r: Range) {
   return row ?? { moneyIn: "0.00", moneyOut: "0.00" };
 }
 
-// Spending per category per month: the rows behind each category's trend.
 export function monthlySpendByCategory(c: Conn, userId: string, r: Range) {
   const month = sql<string>`to_char(${transactions.occurredOn}, 'YYYY-MM')`;
   return c

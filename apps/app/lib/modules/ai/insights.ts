@@ -5,7 +5,7 @@ import { getMonthlyFlow, getSpendingByCategory } from "@/lib/modules/reports/ser
 import { callModel, chatModel } from "./model";
 import { visibleText } from "./text";
 
-// A short read of the month from aggregates only; individual transactions never leave for this one.
+// Aggregates only; individual transactions never leave for this one.
 export async function monthRead(userId: string, currency: string, month: Month, today: string): Promise<string> {
   const prev = shiftMonth(month.key, -1);
   const [flow, now, before, budgets] = await Promise.all([

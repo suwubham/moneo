@@ -4,8 +4,7 @@ import { useState } from "react";
 import { evalAmount } from "@/lib/core/money";
 import { control } from "./styles";
 
-// The amount field doubles as a calculator: type "12.50+8" and it settles to "20.50" when you leave it,
-// press Enter, or save.
+// Doubles as a calculator: "12.50+8" settles to "20.50" on blur, Enter or save.
 export function AmountInput({ defaultValue, ref }: { defaultValue: string; ref?: React.Ref<HTMLInputElement> }) {
   const [sum, setSum] = useState<string | null>(null);
 

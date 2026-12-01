@@ -34,9 +34,8 @@ function guessKind(name: string): AccountKind {
   return "checking";
 }
 
-// Wallets and categories join existing ones with the same name. A row that matches an existing
-// one on account, date, amount and description is skipped, so the same backup can be imported again.
-// Budgets only fill gaps: a limit already set in Moneo is never replaced.
+// Re-importing the same backup is safe: names join existing ones, matching rows are skipped, and a limit already
+// set in Moneo is never replaced.
 export async function importCashew(userId: string, bytes: Uint8Array, tzOffset: number): Promise<ImportResult> {
   const started = Date.now();
   const data = await readCashew(bytes, tzOffset);

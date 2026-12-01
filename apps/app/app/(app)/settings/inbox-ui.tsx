@@ -96,7 +96,6 @@ export function ForwardCode({ code }: { code: string }) {
   );
 }
 
-// Emails the AI read but could not save alone: no clear account, another currency, or an amount it was unsure of.
 export function ToCheck({ emails, accounts, categories }: { emails: Email[]; accounts: Option[]; categories: Option[] }) {
   if (emails.length === 0) return null;
   return (

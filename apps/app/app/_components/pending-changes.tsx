@@ -11,7 +11,6 @@ type Cat = { id: string; name: string; icon?: string | null; color?: string | nu
 
 const kindWord = { create: "new", update: "edit", delete: "delete" } as const;
 
-// Changes made on this device that the server has not saved yet, above the list they will join.
 export function PendingChanges({ categories, accounts, currency, account }: { categories: Cat[]; accounts: { id: string; name: string }[]; currency: string; account?: string }) {
   const { pending } = useSync();
   const shown = pending.filter((o) => !account || o.kind === "delete" || o.input.accountId === account);

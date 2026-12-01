@@ -5,18 +5,14 @@ import { accounts } from "../accounts/schema";
 import { categories } from "../categories/schema";
 import { profiles } from "../profiles/schema";
 
-// Money out, money in, or a transfer between two of the person's own accounts.
 export const scheduleKinds = ["out", "in", "transfer"] as const;
 export type ScheduleKind = (typeof scheduleKinds)[number];
 
 export const repeatUnits = ["day", "week", "month", "year"] as const;
 export type RepeatUnit = (typeof repeatUnits)[number];
 
-// A payment that comes back on a schedule, like rent, a salary or a monthly card payment. Nothing is written by itself:
-// when one is due the person taps to add it (or skip it), and the schedule moves on to its next date.
-//
-// Dates are counted from `anchorOn`: the payment after `done` of them is anchorOn + done × every × unit. Counting from
-// a fixed day keeps "monthly on the 31st" on the 31st, falling back to the month's last day only where it has to.
+// Nothing is written by itself: when a payment is due the person taps to add or skip it.
+// Payment n is anchorOn + n × every × unit; counting from a fixed day keeps "monthly on the 31st" on the 31st.
 export const schedules = pgTable(
   "schedules",
   {
@@ -29,7 +25,6 @@ export const schedules = pgTable(
     accountId: uuid("account_id")
       .notNull()
       .references(() => accounts.id, { onDelete: "cascade" }),
-    // A transfer's other account.
     toAccountId: uuid("to_account_id").references(() => accounts.id, { onDelete: "cascade" }),
     categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
     // Positive; the kind says which way it goes.

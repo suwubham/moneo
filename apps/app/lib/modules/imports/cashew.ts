@@ -8,8 +8,8 @@ import { AppError } from "@/lib/core/errors";
 import { type CategoryColor, type CategoryIcon, guessLook, nearestColor } from "@/lib/modules/categories/look";
 import type { CategoryKind } from "@/lib/modules/categories/schema";
 
-// Cashew's "export backup" is a whole SQLite database with a .sql name. Amounts are already
-// signed the way we store them (negative is money out); dates are Unix seconds.
+// Cashew's "export backup" is a whole SQLite database with a .sql name. Amounts are signed like ours (negative is
+// money out); dates are Unix seconds.
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_TRANSACTIONS = 50_000;
@@ -23,16 +23,15 @@ export type CashewTransaction = {
   occurredOn: string;
   description: string;
   note: string | null;
-  // The "added transactions only" budget this was added to in Cashew.
+  // Cashew's "added transactions only" budget.
   budgetKey: string | null;
   excludeFromBudgets: boolean;
 };
 export type CashewBudget =
-  // A monthly budget over every category and wallet.
   | { kind: "total"; key: string; amount: string }
-  // "Added transactions only": counts what was added to it, whatever the category.
+  // Cashew's "added transactions only".
   | { kind: "picked"; key: string; name: string; amount: string }
-  // One category, from a single-category budget or a budget's category limits.
+  // From a single-category budget or a budget's category limits.
   | { kind: "category"; categoryKey: string; amount: string };
 export type CashewBudgets = {
   list: CashewBudget[];
@@ -48,7 +47,7 @@ export type CashewData = {
   skipped: number;
 };
 
-// Cashew's icon files, by what they show. The person picked these, so they win over a guess from the name.
+// The person picked these in Cashew, so they win over a guess from the name.
 const cashewIcons: [RegExp, CategoryIcon][] = [
   [/cutlery|restaurant|food|burger|pizza|noodle|bowl/, "utensils"],
   [/coffee|cupcake|cake|tea|donut/, "coffee"],

@@ -90,7 +90,7 @@ describe("cashew parser", () => {
 
   test("keeps monthly budgets and turns percent limits into amounts", async () => {
     const { budgets, transactions } = await readCashew(cashewFile(), 0);
-    // Dining's limit is 20% of the total; the weekly and wallet-only budgets stay out.
+    // Dining's limit is 20% of the total; weekly and wallet-only budgets are skipped.
     assert.deepEqual(budgets.list, [
       { kind: "total", key: "b1", amount: "30000.00" },
       { kind: "picked", key: "b4", name: "Trip", amount: "8000.00" },
@@ -156,7 +156,6 @@ describe("cashew import against Postgres", { skip: !hasDb && "no DATABASE_URL" }
     const rows = await getTransactions(me, {}, { limit: 10, offset: 0 });
     assert.ok(rows.every((r) => r.categoryName));
 
-    // One momo is in the trip, the other is left out of the total and Dining.
     const progress = await getBudgetProgress(me, monthOf("2025-10"));
     assert.deepEqual(
       progress.map((b) => [b.kind, b.name, b.amount, b.spent]),
@@ -167,7 +166,7 @@ describe("cashew import against Postgres", { skip: !hasDb && "no DATABASE_URL" }
       ],
     );
 
-    // A limit set in Moneo wins over a later import. It counts from this month on; the old month keeps its limit.
+    // A limit set in Moneo wins over a later import.
     await saveBudget(me, { kind: "total", amount: "100.00" });
     await importCashew(me, file, -345);
     assert.equal((await getBudgetProgress(me, currentMonth()))[0].amount, "100.00");
