@@ -128,8 +128,8 @@ function transferRows(userId: string, transferId: string, input: TransferInput) 
   };
 }
 
-export async function createTransfer(userId: string, input: TransferInput) {
-  return unitOfWork(async (tx) => {
+export async function createTransfer(userId: string, input: TransferInput, outer?: Tx) {
+  return inUnit(outer, async (tx) => {
     const transferId = randomUUID();
     const rows = transferRows(userId, transferId, input);
     await assertAccount(userId, input.fromAccountId, tx);

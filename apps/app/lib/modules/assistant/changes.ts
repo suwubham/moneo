@@ -10,8 +10,8 @@ import { accountInput, assertAccount, createAccount, deleteAccount, getAccounts,
 import { getPickedBudgets } from "@/lib/modules/budgets/service";
 import { getCategories } from "@/lib/modules/categories/service";
 import { findTransaction, listForMatching } from "@/lib/modules/transactions/repository";
-import { createTransaction, deleteTransaction, transactionInput, updateTransaction } from "@/lib/modules/transactions/service";
-import type { AccountView, ChangeView, TxView } from "./change-view";
+import { createTransaction, createTransfer, deleteTransaction, transactionInput, transferInput, updateTransaction } from "@/lib/modules/transactions/service";
+import { type AccountView, type ChangeView, type TransferView, type TxView, isTransferView } from "./change-view";
 import { listChanges, lockChange, setChangeStatus } from "./repository";
 import type { AssistantChange, ChangeKind } from "./schema";
 import type { z } from "zod";
@@ -153,6 +153,69 @@ export async function suggestNewTransactions(userId: string, turn: TurnChanges, 
         after: txView(l, { ...o.input, amount: o.signed }),
         ...(first && { warning: `You may have this already: ${first.description} on ${first.occurredOn}.` }),
       },
+      targetUpdatedAt: null,
+    });
+  }
+  return { suggested: ok.length, problems, maybe_already_saved: maybeSaved };
+}
+
+export type NewTransfer = { from_account_id: string; to_account_id: string; amount: string; date: string; description: string; note?: string };
+
+// Money moved between two of their own accounts, like paying a credit card or topping up savings. Saved as two
+// linked rows that stay out of spending, budgets and reports, the same as the transfer form on the Transactions page.
+export async function suggestTransfers(userId: string, turn: TurnChanges, items: NewTransfer[]) {
+  const l = await lists(userId);
+  const problems: Problem[] = [];
+  const ok: { item: number; input: ReturnType<typeof transferInput.parse>; view: TransferView }[] = [];
+
+  items.forEach((it, item) => {
+    const known = (id: string) => l.accounts.some((a) => a.id === id);
+    if (!known(it.from_account_id) || !known(it.to_account_id)) return problems.push({ item, problem: "Unknown account id. Use ids from list_accounts." });
+    const parsed = transferInput.safeParse({
+      fromAccountId: it.from_account_id,
+      toAccountId: it.to_account_id,
+      amount: String(it.amount),
+      occurredOn: it.date,
+      description: it.description,
+      note: it.note ?? null,
+    });
+    if (!parsed.success) return problems.push({ item, problem: issues(parsed.error) });
+    const v = parsed.data;
+    const view: TransferView = {
+      description: v.description,
+      amount: plainDecimal(v.amount),
+      date: v.occurredOn,
+      from: nameOf(l.accounts, v.fromAccountId) ?? "?",
+      to: nameOf(l.accounts, v.toAccountId) ?? "?",
+      note: v.note,
+    };
+    const twice = turn.items.some(
+      (p) => p.kind === "add_transfer" && p.input.fromAccountId === v.fromAccountId && p.input.toAccountId === v.toAccountId && p.input.occurredOn === v.occurredOn && same(String(p.input.amount), v.amount),
+    );
+    if (twice) return problems.push({ item, problem: "Already suggested in this reply." });
+    ok.push({ item, input: v, view });
+  });
+
+  // The same money leaving the from account, or arriving in the to account, within three days is probably this one.
+  const dates = ok.map((o) => o.input.occurredOn).sort();
+  const accountIds = [...new Set(ok.flatMap((o) => [o.input.fromAccountId, o.input.toAccountId]))];
+  const saved = ok.length ? await listForMatching(getDb(), userId, accountIds, { from: shiftDays(dates[0], -3), to: shiftDays(dates[dates.length - 1], 3) }) : [];
+
+  const maybeSaved: { item: number; matches: { date: string; description: string; amount: string }[] }[] = [];
+  for (const o of ok) {
+    const out = withSign(o.input.amount, "out");
+    const near = (s: (typeof saved)[number]) => Math.abs(days(s.occurredOn, o.input.occurredOn)) <= 3;
+    const matches = saved.filter(
+      (s) => near(s) && ((s.accountId === o.input.fromAccountId && same(s.amount, out)) || (s.accountId === o.input.toAccountId && same(s.amount, o.input.amount))),
+    );
+    if (matches.length) maybeSaved.push({ item: o.item, matches: matches.map((m) => ({ date: m.occurredOn, description: m.description, amount: m.amount })) });
+    const first = matches[0];
+    turn.items.push({
+      id: randomUUID(),
+      kind: "add_transfer",
+      targetId: null,
+      input: o.input,
+      view: { after: o.view, ...(first && { warning: `You may have this already: ${first.description} on ${first.occurredOn}.` }) },
       targetUpdatedAt: null,
     });
   }
@@ -346,7 +409,11 @@ export function historyNote(rows: AssistantChange[]) {
   const lines = rows.slice(0, 40).map((r) => {
     const v = toView(r);
     const what = (v.after ?? v.before)!;
-    const label = "description" in what ? `${what.description} ${what.amount} on ${what.date} in ${what.account}` : `${what.name} (${what.kind})`;
+    const label = isTransferView(what)
+      ? `${what.description} ${what.amount} on ${what.date} from ${what.from} to ${what.to}`
+      : "description" in what
+        ? `${what.description} ${what.amount} on ${what.date} in ${what.account}`
+        : `${what.name} (${what.kind})`;
     return `- ${r.kind}: ${label} [${r.status}]`;
   });
   return `\n\n(Changes you suggested in this reply, and what the person did with them:\n${lines.join("\n")})`;
@@ -381,6 +448,9 @@ export async function saveChange(userId: string, id: string) {
       }
       case "delete_transaction":
         await deleteTransaction(userId, ch.targetId!, tx);
+        break;
+      case "add_transfer":
+        await createTransfer(userId, parseStored(transferInput, ch.input), tx);
         break;
       case "add_account":
         await createAccount(userId, parseStored(accountInput, ch.input), tx);

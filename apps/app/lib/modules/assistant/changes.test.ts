@@ -20,6 +20,7 @@ import {
   suggestNewTransactions,
   suggestTransactionDeletes,
   suggestTransactionEdits,
+  suggestTransfers,
 } from "./changes";
 
 const hasDb = Boolean(process.env.DATABASE_URL || process.env.APP_DATABASE_URL);
@@ -157,7 +158,35 @@ describe("suggested changes against Postgres", { skip: !hasDb && "no DATABASE_UR
     assert.equal((await getTransactions(me, { q: "Hotel" }))[0].budgetId, null);
   });
 
-  test("accounts can be added, changed and deleted, and the list is checked", async () => {
+  test("a transfer needs two of my own accounts, and saves as two linked rows", async () => {
+    const savings = (await createAccount(me, { name: "Savings", kind: "savings", openingBalance: "0" })).id;
+    const turn = new TurnChanges();
+    const res = await suggestTransfers(me, turn, [
+      { from_account_id: account, to_account_id: savings, amount: "2,000", date: "2026-10-20", description: "To savings" },
+      { from_account_id: account, to_account_id: otherAccount, amount: "5", date: "2026-10-20", description: "Not mine" },
+      { from_account_id: account, to_account_id: account, amount: "5", date: "2026-10-20", description: "Same one" },
+    ]);
+    assert.equal(res.suggested, 1);
+    assert.deepEqual(res.problems.map((p) => p.item), [1, 2]);
+    const repeat = await suggestTransfers(me, turn, [{ from_account_id: account, to_account_id: savings, amount: "2000", date: "2026-10-20", description: "To savings" }]);
+    assert.equal(repeat.suggested, 0);
+    assert.deepEqual(turn.items[0].view.after, { description: "To savings", amount: "2000", date: "2026-10-20", from: "Everyday", to: "Savings", note: null });
+    assert.equal((await getTransactions(me, { q: "To savings" })).length, 0);
+
+    const [id] = await store(me, turn);
+    await saveChange(me, id);
+    const legs = await getTransactions(me, { q: "To savings" });
+    assert.equal(legs.length, 2);
+    assert.ok(legs[0].transferId && legs[0].transferId === legs[1].transferId);
+    assert.deepEqual(legs.map((l) => l.amount).sort(), ["-2000.00", "2000.00"]);
+
+    const again = new TurnChanges();
+    const dup = await suggestTransfers(me, again, [{ from_account_id: account, to_account_id: savings, amount: "2000", date: "2026-10-21", description: "Savings" }]);
+    assert.equal(dup.maybe_already_saved.length, 1);
+    assert.match(again.items[0].view.warning ?? "", /already/);
+  });
+
+    test("accounts can be added, changed and deleted, and the list is checked", async () => {
     const turn = new TurnChanges();
     await suggestAccount(me, turn, { name: "Visa", kind: "credit", opening_balance: "300" });
     assert.equal(turn.items[0].view.after && "openingBalance" in turn.items[0].view.after && turn.items[0].view.after.openingBalance, "-300");

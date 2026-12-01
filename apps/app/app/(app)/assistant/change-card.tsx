@@ -3,7 +3,7 @@
 import { dayLabel } from "@/lib/core/dates";
 import { formatMoney, toNumber } from "@/lib/core/money";
 import { isOwed, kindLabels } from "@/lib/modules/accounts/constants";
-import type { AccountView, ChangeView, TxView } from "@/lib/modules/assistant/change-view";
+import { type AccountView, type ChangeView, type TransferView, type TxView, isTransferView } from "@/lib/modules/assistant/change-view";
 import type { ChangesData } from "@/lib/modules/assistant/ui/catalog";
 import { badge, btn } from "../../_components/styles";
 
@@ -11,6 +11,7 @@ const verbs: Record<ChangeView["kind"], string> = {
   add_transaction: "add",
   edit_transaction: "change",
   delete_transaction: "delete",
+  add_transfer: "transfer",
   add_account: "new account",
   edit_account: "change account",
   delete_account: "delete account",
@@ -87,7 +88,13 @@ function Row({ change, currency, today }: { change: ChangeView; currency: string
   return (
     <div className="flex items-start gap-3">
       <span className={`${badge} mt-0.5`}>{verbs[change.kind]}</span>
-      {"description" in now ? <TxLine tx={now} was={was as TxView | null} currency={currency} today={today} gone={!change.after} /> : <AccountLine a={now} was={was as AccountView | null} currency={currency} gone={!change.after} />}
+      {isTransferView(now) ? (
+        <TransferLine t={now} currency={currency} today={today} />
+      ) : "description" in now ? (
+        <TxLine tx={now} was={was as TxView | null} currency={currency} today={today} gone={!change.after} />
+      ) : (
+        <AccountLine a={now} was={was as AccountView | null} currency={currency} gone={!change.after} />
+      )}
     </div>
   );
 }
@@ -117,6 +124,22 @@ function TxLine({ tx, was, currency, today, gone }: { tx: TxView; was: TxView | 
         {diff.length > 0 && <p className="mt-0.5 text-[.85rem] text-ink-soft">was {diff.join(" · ")}</p>}
       </div>
       <span className={`shrink-0 font-semibold tabular-nums ${n > 0 ? "text-steel" : ""}`}>{formatMoney(n, currency, { sign: n > 0 })}</span>
+    </div>
+  );
+}
+
+// No sign on the amount: it leaves one of their accounts and lands in another, so their total does not change.
+function TransferLine({ t, currency, today }: { t: TransferView; currency: string; today: string }) {
+  return (
+    <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="truncate font-semibold">{t.description}</p>
+        <p className="label mt-0.5">
+          {dayLabel(t.date, today)} · {t.from} → {t.to}
+        </p>
+        {t.note && <p className="mt-0.5 truncate text-[.85rem] text-ink-soft">{t.note}</p>}
+      </div>
+      <span className="shrink-0 font-semibold tabular-nums">{formatMoney(toNumber(t.amount), currency)}</span>
     </div>
   );
 }

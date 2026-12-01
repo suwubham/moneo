@@ -17,6 +17,7 @@ import {
   suggestNewTransactions,
   suggestTransactionDeletes,
   suggestTransactionEdits,
+  suggestTransfers,
 } from "./changes";
 import type { Emit, TurnViews } from "./views";
 
@@ -316,6 +317,30 @@ function changeTools(userId: string, changes: TurnChanges) {
     }),
   });
 
+  const addTransfers = tool(async (a) => JSON.stringify(await suggestTransfers(userId, changes, a.transfers)), {
+    name: "suggest_transfers",
+    description:
+      "Suggest moving money between two of the person's own accounts: paying off a credit card, topping up savings, withdrawing cash. " +
+      "Use this, not suggest_new_transactions, when both sides are their accounts: a transfer is not spending or income." +
+      SUGGEST +
+      " Returns problems to fix and maybe_already_saved: rows already in either account for that amount within 3 days. Tell the person about those.",
+    schema: z.object({
+      transfers: z
+        .array(
+          z.object({
+            from_account_id: z.string().describe("Account id from list_accounts the money leaves"),
+            to_account_id: z.string().describe("Account id from list_accounts the money arrives in; a different account"),
+            amount: amountText,
+            date: day,
+            description: z.string().max(140).describe("Short name the way the person would write it, e.g. 'Card payment' or 'To savings'"),
+            note: z.string().max(500).optional(),
+          }),
+        )
+        .min(1)
+        .max(40),
+    }),
+  });
+
   const editTransactions = tool(async (a) => JSON.stringify(await suggestTransactionEdits(userId, changes, a.edits)), {
     name: "suggest_transaction_edits",
     description: "Suggest changes to existing transactions. Give the id from search_transactions and only the fields that change." + SUGGEST,
@@ -365,7 +390,7 @@ function changeTools(userId: string, changes: TurnChanges) {
     schema: z.object({ id: z.string() }),
   });
 
-  return [addTransactions, editTransactions, deleteTransactions, saveAccount, deleteAccount];
+  return [addTransactions, addTransfers, editTransactions, deleteTransactions, saveAccount, deleteAccount];
 }
 
 const MAKE_FILES = `Run a Python 3.13 script in this chat's sandbox, for maths the other tools cannot do and for files the person asked to download.

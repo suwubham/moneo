@@ -15,6 +15,9 @@ export type TxView = {
   transfer?: boolean;
 };
 
+// Money moved between two of their own accounts. The amount is positive: it leaves `from` and arrives in `to`.
+export type TransferView = { description: string; amount: string; date: string; from: string; to: string; note: string | null };
+
 export type AccountView = { name: string; kind: AccountKind; openingBalance: string; transactions?: number };
 
 // An add has only `after`, a delete only `before`, an edit both.
@@ -22,9 +25,10 @@ export type ChangeView = {
   id: string;
   kind: ChangeKind;
   status: ChangeStatus;
-  before?: TxView | AccountView;
-  after?: TxView | AccountView;
+  before?: TxView | TransferView | AccountView;
+  after?: TxView | TransferView | AccountView;
   warning?: string;
 };
 
+export const isTransferView = (v: TxView | TransferView | AccountView): v is TransferView => "from" in v;
 export const isAccountChange = (kind: ChangeKind) => kind.endsWith("_account");
