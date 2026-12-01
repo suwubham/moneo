@@ -1,12 +1,29 @@
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import type { Conn } from "@/lib/db";
 import { type ChangeStatus, assistantChanges, conversations, messages } from "./schema";
 
-export function listConversations(c: Conn, userId: string, limit = 50) {
+// With `q`, chats whose title or any of the person's own messages contain it.
+export function listConversations(c: Conn, userId: string, limit = 50, q?: string) {
+  const like = q ? `%${q.replace(/[%_\\]/g, "\\$&")}%` : null;
   return c
     .select({ id: conversations.id, title: conversations.title, updatedAt: conversations.updatedAt })
     .from(conversations)
-    .where(eq(conversations.userId, userId))
+    .where(
+      and(
+        eq(conversations.userId, userId),
+        like
+          ? or(
+              ilike(conversations.title, like),
+              exists(
+                c
+                  .select({ one: sql`1` })
+                  .from(messages)
+                  .where(and(eq(messages.conversationId, conversations.id), eq(messages.userId, userId), eq(messages.role, "user"), ilike(messages.content, like))),
+              ),
+            )
+          : undefined,
+      ),
+    )
     .orderBy(desc(conversations.updatedAt))
     .limit(limit);
 }

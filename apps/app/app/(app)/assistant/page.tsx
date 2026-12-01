@@ -4,6 +4,7 @@ import { requireProfile } from "@/lib/core/auth";
 import { todayIso } from "@/lib/core/dates";
 import { ListSkeleton } from "../../_components/skeleton";
 import { Chat } from "./chat";
+import { Fresh } from "./fresh";
 
 export const metadata: Metadata = { title: "Assistant" };
 
@@ -19,5 +20,9 @@ export default function NewChatPage({ searchParams }: PageProps<"/assistant">) {
 async function NewChat({ searchParams }: { searchParams: PageProps<"/assistant">["searchParams"] }) {
   const [{ q }, profile] = await Promise.all([searchParams, requireProfile()]);
   const prefill = typeof q === "string" ? q.slice(0, 500) : undefined;
-  return <Chat key={prefill ?? "new"} initial={[]} prefill={prefill} currency={profile.currency} today={todayIso()} />;
+  return (
+    <Fresh>
+      <Chat key={prefill ?? "new"} initial={[]} prefill={prefill} currency={profile.currency} today={todayIso()} />
+    </Fresh>
+  );
 }

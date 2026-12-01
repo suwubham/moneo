@@ -63,6 +63,10 @@ export function getConversations(userId: string) {
   return listConversations(getDb(), userId);
 }
 
+export function searchConversations(userId: string, q: string) {
+  return listConversations(getDb(), userId, 50, q.trim().slice(0, 80));
+}
+
 export async function getConversation(userId: string, id: string) {
   const db = getDb();
   const conversation = await findConversation(db, userId, id);

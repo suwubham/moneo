@@ -2,30 +2,79 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useTransition } from "react";
-import { deleteConversationAction } from "./actions";
+import { Search } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { deleteConversationAction, searchConversationsAction } from "./actions";
 
 type Item = { id: string; title: string };
+
+const field =
+  "h-9 w-full rounded-full border border-line bg-night pr-3 pl-9 text-[.88rem] text-ink placeholder:text-ash outline-none transition-colors duration-200 ease-soft focus:border-steel";
 
 export function History({ items }: { items: Item[] }) {
   const path = usePathname();
   const current = path.startsWith("/assistant/") ? path.split("/")[2] : null;
   const [busy, start] = useTransition();
   const [err, setErr] = useState<string>();
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<Item[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const q = query.trim();
+
+  // Only the latest 50 chats are loaded, so a search asks the server, which looks through all of them.
+  useEffect(() => {
+    if (!q) return;
+    let stale = false;
+    const t = setTimeout(async () => {
+      setSearching(true);
+      const res = await searchConversationsAction(q);
+      if (stale) return;
+      setSearching(false);
+      setFound(res?.ok ? (res.data ?? []) : []);
+    }, 250);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [q]);
+
+  const shown = q ? (found ?? []) : items;
 
   return (
-    <nav aria-label="Past chats">
+    <nav aria-label="Past chats" className="flex flex-col gap-3 lg:max-h-[calc(100svh-9rem)]">
       <Link
         href="/assistant"
-        className={`mb-3 flex items-center gap-2 rounded-full border border-line px-4 py-2 font-mono text-[.8rem] transition-colors duration-300 ease-soft hover:border-steel ${current ? "" : "bg-night-3"}`}
+        className={`flex shrink-0 items-center gap-2 rounded-full border border-line px-4 py-2 font-mono text-[.8rem] transition-colors duration-300 ease-soft hover:border-steel ${current ? "" : "bg-night-3"}`}
       >
         + new chat
       </Link>
+      {items.length > 0 && (
+        <div className="relative shrink-0">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-ash" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (!e.target.value.trim()) setFound(null);
+            }}
+            placeholder="Find a chat"
+            aria-label="Find a chat"
+            autoComplete="off"
+            className={field}
+          />
+        </div>
+      )}
       {items.length === 0 ? (
         <p className="label px-1">Past chats show up here.</p>
+      ) : q && !searching && found?.length === 0 ? (
+        <p className="label px-1">No chat matches “{q}”.</p>
       ) : (
-        <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
-          {items.map((c) => {
+        <ul
+          aria-busy={searching}
+          className={`thin-scroll flex gap-1.5 overflow-x-auto pb-1 transition-opacity duration-200 lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-x-visible lg:overflow-y-auto lg:pr-1 ${searching ? "opacity-60" : ""}`}
+        >
+          {shown.map((c) => {
             const on = c.id === current;
             return (
               <li key={c.id} className="shrink-0 lg:shrink">
@@ -57,7 +106,7 @@ export function History({ items }: { items: Item[] }) {
           })}
         </ul>
       )}
-      {err && <p className="mt-2 text-[.85rem] text-accent">{err}</p>}
+      {err && <p className="text-[.85rem] text-accent">{err}</p>}
     </nav>
   );
 }
