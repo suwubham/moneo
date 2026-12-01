@@ -81,8 +81,17 @@ function sparkColour(field?: string) {
   return "var(--steel)";
 }
 
+// A history is a list of numbers, or of rows ({ month, value } or a field named by the view).
 const numbersOf = (v: unknown, field?: string) =>
-  Array.isArray(v) ? v.map((x) => Math.abs(toNumber((field && x && typeof x === "object" ? (x as Row)[field] : x) as string))) : [];
+  Array.isArray(v)
+    ? v.map((x) => Math.abs(toNumber((x && typeof x === "object" ? (x as Row)[field ?? "value"] : x) as string)))
+    : [];
+
+// "oct" for a point at 2026-10, when the history's rows say which month they are.
+const labelsOf = (v: unknown) =>
+  Array.isArray(v) && v.every((x) => x && typeof x === "object" && isMonthKey((x as Row).month))
+    ? v.map((x) => monthLabel((x as Row).month as string).slice(0, 3).toLowerCase())
+    : undefined;
 
 const toneFill = { in: "bg-chart-in", out: "bg-chart-out", neutral: "bg-steel" } as const;
 type Tone = keyof typeof toneFill;
@@ -195,7 +204,15 @@ function Stat({
       {props.note && (
         <p className={`mt-1 text-[.88rem] ${props.trend === "good" ? "text-good" : props.trend === "watch" ? "text-amber" : "text-ink-soft"}`}>{props.note}</p>
       )}
-      {history.length > 1 && <Spark values={history} color={sparkColour(props.sparkField)} className="mt-auto h-9 w-full pt-2" />}
+      {history.length > 1 && (
+        <Spark
+          values={history}
+          labels={labelsOf(props.spark)}
+          fmt={(v) => show(v, props.format === "count" ? "count" : "money", currency)}
+          color={sparkColour(props.sparkField)}
+          className="mt-auto h-9 w-full pt-2"
+        />
+      )}
     </div>
   );
 }
@@ -349,7 +366,8 @@ function Table({
   const cell = (r: Row, c: (typeof props.columns)[number]) => {
     const f = c.format ?? "text";
     if (f === "delta") return <Delta value={r[c.field]} good={c.good} />;
-    if (f === "spark") return <Spark values={numbersOf(r[c.field])} color="var(--chart-out)" className="ml-auto h-7 w-24" />;
+    if (f === "spark")
+      return <Spark values={numbersOf(r[c.field])} labels={labelsOf(r[c.field])} fmt={(v) => show(v, "money", currency)} color="var(--chart-out)" className="ml-auto h-7 w-24" />;
     if (f === "bar") {
       const v = Math.abs(toNumber(r[c.field] as string));
       return (

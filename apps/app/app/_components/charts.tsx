@@ -440,7 +440,21 @@ export const CATEGORY_COLOURS = [
   "var(--cat-red)",
 ];
 
-export function Spark({ values, color, className = "h-8 w-full" }: { values: number[]; color: string; className?: string }) {
+export function Spark({
+  values,
+  color,
+  className = "h-8 w-full",
+  labels,
+  fmt,
+}: {
+  values: number[];
+  color: string;
+  className?: string;
+  labels?: string[];
+  // With it, pointing anywhere along the line shows that point's figure.
+  fmt?: (v: number) => string;
+}) {
+  const [at, setAt] = useState<number | null>(null);
   if (values.length < 2) return null;
   const w = 100;
   const h = 30;
@@ -448,11 +462,40 @@ export function Spark({ values, color, className = "h-8 w-full" }: { values: num
   const span = Math.max(...values) - min || 1;
   const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - 2 - ((v - min) / span) * (h - 4)] as const);
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`).join("");
+  const dot = at ?? pts.length - 1;
+  const pick = (e: React.PointerEvent<HTMLSpanElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setAt(Math.min(values.length - 1, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * (values.length - 1)))));
+  };
+  // Opens towards the middle: a sparkline often sits at a table's edge, inside a box that scrolls and so clips.
+  const edge = at != null && pts[at][0] > w / 2 ? "-translate-x-full" : "translate-x-0";
+  // The dot sits outside the stretched SVG so it stays round; it marks the latest point until one is pointed at.
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className={className} aria-hidden>
-      <path d={`${line}L${w},${h}L0,${h}Z`} fill={color} fillOpacity={0.12} stroke="none" />
-      <path d={line} fill="none" stroke={color} strokeWidth={1.75} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
+    <span
+      className={`relative block ${className} ${fmt ? "cursor-crosshair touch-none" : ""}`}
+      aria-hidden
+      onPointerMove={fmt ? pick : undefined}
+      onPointerDown={fmt ? pick : undefined}
+      onPointerLeave={fmt ? () => setAt(null) : undefined}
+    >
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
+        <path d={`${line}L${w},${h}L0,${h}Z`} fill={color} fillOpacity={0.12} stroke="none" />
+        <path d={line} fill="none" stroke={color} strokeWidth={1.75} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
+      <span
+        className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full ${at != null ? "size-2 ring-2 ring-night-2" : "size-1.5"}`}
+        style={{ left: `${pts[dot][0]}%`, top: `${(pts[dot][1] / h) * 100}%`, background: color }}
+      />
+      {fmt && at != null && (
+        <span
+          className={`pointer-events-none absolute bottom-full z-10 mb-1.5 ${edge} rounded-lg border border-line bg-night-2 px-2 py-1 text-[.78rem] whitespace-nowrap shadow-[0_12px_30px_-16px_rgba(0,0,0,.6)]`}
+          style={{ left: `${pts[at][0]}%` }}
+        >
+          {labels?.[at] && <span className="label mr-1.5">{labels[at]}</span>}
+          <span className="font-semibold tabular-nums">{fmt(values[at])}</span>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -513,6 +556,7 @@ export function ViewTrend({
 export type Slice = { label: string; value: number };
 
 export function ViewDonut({ slices, fmt, centre }: { slices: Slice[]; fmt: (v: number) => string; centre?: string }) {
+  const [active, setActive] = useState<number | null>(null);
   const total = slices.reduce((a, s) => a + s.value, 0);
   const share = (v: number) => (total ? `${((v / total) * 100).toFixed(v / total < 0.1 ? 1 : 0)}%` : "");
   return (
@@ -520,21 +564,51 @@ export function ViewDonut({ slices, fmt, centre }: { slices: Slice[]; fmt: (v: n
       <div className="relative mx-auto aspect-square w-full max-w-52">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart accessibilityLayer={false}>
-            <Pie data={slices} dataKey="value" nameKey="label" innerRadius="66%" outerRadius="100%" paddingAngle={1.5} cornerRadius={4} stroke="none" startAngle={90} endAngle={-270} animationDuration={800}>
+            <Pie
+              data={slices}
+              dataKey="value"
+              nameKey="label"
+              innerRadius="66%"
+              outerRadius="100%"
+              paddingAngle={1.5}
+              cornerRadius={4}
+              stroke="none"
+              startAngle={90}
+              endAngle={-270}
+              animationDuration={800}
+              onMouseEnter={(_, i) => setActive(i)}
+              onMouseLeave={() => setActive(null)}
+              onClick={(_, i) => setActive((a) => (a === i ? null : i))}
+            >
               {slices.map((s, i) => (
-                <Cell key={s.label} fill={CATEGORY_COLOURS[i % CATEGORY_COLOURS.length]} />
+                <Cell key={s.label} fill={CATEGORY_COLOURS[i % CATEGORY_COLOURS.length]} fillOpacity={active == null || active === i ? 1 : 0.35} className="cursor-pointer transition-[fill-opacity] duration-200" />
               ))}
             </Pie>
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-          <span className={`${fmt(total).length > 9 ? "text-[.95rem]" : "text-[1.25rem]"} leading-tight font-semibold tabular-nums`}>{fmt(total)}</span>
-          {centre && <span className="label mx-auto mt-0.5 max-w-[7.5rem] leading-tight">{centre}</span>}
+          {active == null ? (
+            <>
+              <span className={`${fmt(total).length > 9 ? "text-[.95rem]" : "text-[1.25rem]"} leading-tight font-semibold tabular-nums`}>{fmt(total)}</span>
+              {centre && <span className="label mx-auto mt-0.5 max-w-[7.5rem] leading-tight">{centre}</span>}
+            </>
+          ) : (
+            <>
+              <span className="label mx-auto max-w-[7.5rem] truncate">{slices[active].label}</span>
+              <span className={`${fmt(slices[active].value).length > 9 ? "text-[.95rem]" : "text-[1.25rem]"} leading-tight font-semibold tabular-nums`}>{fmt(slices[active].value)}</span>
+              <span className="label mt-0.5">{share(slices[active].value)}</span>
+            </>
+          )}
         </div>
       </div>
       <ul className="flex min-w-0 flex-col gap-2">
         {slices.map((s, i) => (
-          <li key={s.label} className="flex items-baseline gap-2.5 text-[.95rem]">
+          <li
+            key={s.label}
+            onPointerEnter={() => setActive(i)}
+            onPointerLeave={() => setActive(null)}
+            className={`flex items-baseline gap-2.5 rounded-md text-[.95rem] transition-opacity duration-200 ${active != null && active !== i ? "opacity-50" : ""}`}
+          >
             <span aria-hidden className="size-2.5 shrink-0 translate-y-[-1px] rounded-[3px]" style={{ background: CATEGORY_COLOURS[i % CATEGORY_COLOURS.length] }} />
             <span className="min-w-0 flex-1 truncate">{s.label}</span>
             <span className="label shrink-0">{share(s.value)}</span>
@@ -547,7 +621,18 @@ export function ViewDonut({ slices, fmt, centre }: { slices: Slice[]; fmt: (v: n
 }
 
 export function ViewFlow({ from, over, parts, fmt }: { from: string; over?: string; parts: (Slice & { color: string })[]; fmt: (v: number) => string }) {
+  const [hover, setHover] = useState<{ i: number; x: number; y: number; w: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const total = parts.reduce((a, p) => a + p.value, 0);
+  // Hover on a mouse; a tap pins it on a phone, where there is no hover.
+  const point = (i: number) => (e: React.PointerEvent) => {
+    const r = box.current?.getBoundingClientRect();
+    if (r) setHover({ i, x: e.clientX - r.left, y: e.clientY - r.top, w: r.width });
+  };
+  const leave = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse") setHover(null);
+  };
+  const tipped = hover ? parts[hover.i] : undefined;
   const data = {
     nodes: [{ name: from }, ...parts.map((p) => ({ name: p.label }))],
     links: parts.map((p, i) => ({ source: 0, target: i + 1, value: p.value })),
@@ -560,7 +645,7 @@ export function ViewFlow({ from, over, parts, fmt }: { from: string; over?: stri
         <span className="text-[1.25rem] font-semibold tabular-nums">{fmt(total)}</span>
         {over && <span className="text-[.9rem] text-accent">{over}</span>}
       </p>
-      <div className="chart" style={{ height }}>
+      <div ref={box} className="chart relative" style={{ height }} onPointerLeave={leave}>
         <ResponsiveContainer width="100%" height="100%">
           <Sankey
             data={data}
@@ -571,20 +656,24 @@ export function ViewFlow({ from, over, parts, fmt }: { from: string; over?: stri
             margin={{ top: 4, right: 170, bottom: 4, left: 0 }}
             link={(l) => {
               const color = parts[l.index]?.color ?? "var(--ash)";
+              const lit = hover == null || hover.i === l.index;
               return (
                 <path
                   d={`M${l.sourceX},${l.sourceY}C${l.sourceControlX},${l.sourceY} ${l.targetControlX},${l.targetY} ${l.targetX},${l.targetY}`}
                   fill="none"
                   stroke={color}
-                  strokeOpacity={0.38}
+                  strokeOpacity={lit ? (hover ? 0.6 : 0.38) : 0.14}
                   strokeWidth={Math.max(1, l.linkWidth)}
+                  className="cursor-pointer transition-[stroke-opacity] duration-200"
+                  onPointerMove={point(l.index)}
+                  onPointerDown={point(l.index)}
                 />
               );
             }}
             node={(n) => {
               const part = n.index > 0 ? parts[n.index - 1] : undefined;
               return (
-                <g>
+                <g className={part ? "cursor-pointer" : undefined} onPointerMove={part ? point(n.index - 1) : undefined} onPointerDown={part ? point(n.index - 1) : undefined}>
                   <rect x={n.x} y={n.y} width={n.width} height={Math.max(2, n.height)} rx={3} fill={part?.color ?? "var(--chart-in)"} />
                   {/* One line per part, so even a thin band's label keeps clear of its neighbours. */}
                   {part && (
@@ -602,6 +691,19 @@ export function ViewFlow({ from, over, parts, fmt }: { from: string; over?: stri
             <Tooltip content={() => null} />
           </Sankey>
         </ResponsiveContainer>
+        {tipped && hover && (
+          <div
+            className="pointer-events-none absolute z-10 rounded-xl border border-line bg-night-2 px-3.5 py-2.5 whitespace-nowrap shadow-[0_18px_40px_-20px_rgba(0,0,0,.6)]"
+            style={{ left: Math.max(0, Math.min(hover.x + 14, hover.w - 200)), top: Math.max(0, hover.y - 64) }}
+          >
+            <p className="label mb-1 flex items-center gap-2">
+              <span aria-hidden className="size-2.5 rounded-[3px]" style={{ background: tipped.color }} />
+              {tipped.label}
+            </p>
+            <p className="text-[.95rem] font-semibold tabular-nums">{fmt(tipped.value)}</p>
+            {total > 0 && <p className="label mt-0.5">{`${((tipped.value / total) * 100).toFixed(tipped.value / total < 0.1 ? 1 : 0)}% of ${from}`}</p>}
+          </div>
+        )}
       </div>
       <TableTwin caption={`Where ${from} went`} head={["", "amount"]} rows={parts.map((p) => [p.label, fmt(p.value)])} />
     </div>

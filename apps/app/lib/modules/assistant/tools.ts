@@ -233,7 +233,10 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
       // At least six months, so every sparkline has a shape; this and last month stay the last two either way.
       const trend = await getCategoryTrend(userId, month, Math.max(6, a.months ?? 6));
       const name = (key: string) => monthLabel(key).split(" ")[0].toLowerCase();
-      const view = keep("category_trend", { ...trend, thisMonthName: name(trend.months.at(-1)!), lastMonthName: name(trend.months.at(-2)!) });
+      const range = `${name(trend.months[0]).slice(0, 3)} to ${name(trend.months.at(-1)!).slice(0, 3)}`;
+      // Each point says its month, so hovering a sparkline can name it.
+      const categories = trend.categories.map((c) => ({ ...c, byMonth: c.byMonth.map((value, i) => ({ month: trend.months[i], value })) }));
+      const view = keep("category_trend", { ...trend, categories, thisMonthName: name(trend.months.at(-1)!), lastMonthName: name(trend.months.at(-2)!), range });
       return JSON.stringify({ ...view, ...trend });
     },
     {
