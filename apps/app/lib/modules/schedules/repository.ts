@@ -9,7 +9,10 @@ export type NewScheduleRow = typeof schedules.$inferInsert;
 
 const toAccount = alias(accounts, "to_account");
 
-// Schedules with the names the list shows. Ended ones (no next date) come last.
+// Weekly and yearly payments as an average month (52 weeks or 365 days over 12), so a plan can add them up.
+const perMonth = sql<string>`round(${schedules.amount} * (case ${schedules.unit} when 'day' then 365.0 / 12 when 'week' then 52.0 / 12 when 'month' then 1 else 1.0 / 12 end) / ${schedules.every}, 2)::numeric(14,2)`;
+
+// Ended ones (no next date) come last.
 export function listSchedules(c: Conn, userId: string, opts: { dueBy?: string } = {}) {
   return c
     .select({
@@ -33,6 +36,7 @@ export function listSchedules(c: Conn, userId: string, opts: { dueBy?: string } 
       nextOn: schedules.nextOn,
       endOn: schedules.endOn,
       remaining: schedules.remaining,
+      perMonth,
       updatedAt: schedules.updatedAt,
     })
     .from(schedules)
@@ -85,4 +89,29 @@ export async function removeSchedule(c: Conn, userId: string, id: string) {
     .where(and(eq(schedules.userId, userId), eq(schedules.id, id)))
     .returning({ id: schedules.id });
   return rows.length > 0;
+}
+
+export async function monthlyTotals(c: Conn, userId: string) {
+  const [row] = await c
+    .select({
+      moneyIn: sql<string>`coalesce(sum(${perMonth}) filter (where ${schedules.kind} = 'in'), 0)::numeric(14,2)`,
+      moneyOut: sql<string>`coalesce(sum(${perMonth}) filter (where ${schedules.kind} = 'out'), 0)::numeric(14,2)`,
+      transfers: sql<string>`coalesce(sum(${perMonth}) filter (where ${schedules.kind} = 'transfer'), 0)::numeric(14,2)`,
+      left: sql<string>`coalesce(sum(case ${schedules.kind} when 'in' then ${perMonth} when 'out' then -${perMonth} else 0 end), 0)::numeric(14,2)`,
+    })
+    .from(schedules)
+    .where(and(eq(schedules.userId, userId), isNotNull(schedules.nextOn)));
+  return row;
+}
+
+export async function dueTotals(c: Conn, userId: string, dueBy: string) {
+  const [row] = await c
+    .select({
+      moneyIn: sql<string>`coalesce(sum(${schedules.amount}) filter (where ${schedules.kind} = 'in'), 0)::numeric(14,2)`,
+      moneyOut: sql<string>`coalesce(sum(${schedules.amount}) filter (where ${schedules.kind} = 'out'), 0)::numeric(14,2)`,
+      transfers: sql<string>`coalesce(sum(${schedules.amount}) filter (where ${schedules.kind} = 'transfer'), 0)::numeric(14,2)`,
+    })
+    .from(schedules)
+    .where(and(eq(schedules.userId, userId), isNotNull(schedules.nextOn), lte(schedules.nextOn, dueBy)));
+  return row;
 }

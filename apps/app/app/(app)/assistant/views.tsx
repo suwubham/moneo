@@ -1,7 +1,6 @@
 "use client";
 
-// How each A2UI component in the assistant's catalogs looks. The model picks components and binds them to data;
-// what they look like, and how figures are written, is decided here.
+// The model only picks components and binds data; how figures are written is decided here.
 import { createComponentImplementation } from "@a2ui/react";
 import type { ComponentContext } from "@a2ui/web_core";
 import { Catalog } from "@a2ui/web_core/catalog";
@@ -23,7 +22,7 @@ import { CATEGORY_COLOURS, Spark, ViewColumns, ViewDonut, ViewFlow, type ViewSer
 import { ChangeCard } from "./change-card";
 
 export const ViewEnv = createContext({ currency: "USD", today: "" });
-// Whether this reply is still streaming. Frames show only while it is: once it stops, a part never written leaves no gap.
+// Frames show only while streaming: once it stops, a part never written leaves no gap.
 export const ReplyLive = createContext(false);
 
 type Row = Record<string, unknown>;
@@ -59,7 +58,6 @@ export function show(v: unknown, format: Format | undefined, currency: string) {
 
 const isNumeric = (f: Format | undefined) => f !== "text";
 
-// Keeps the first `max` rows and sums the rest into one "Other" row, when the figures can be added.
 function topRows(rows: Row[], label: string, value: string, max: number, format?: Format) {
   if (rows.length <= max || !isNumeric(format) || format === "percent") return rows.slice(0, max);
   // Summed in whole cents, so the float error of adding many amounts never shows.
@@ -67,7 +65,6 @@ function topRows(rows: Row[], label: string, value: string, max: number, format?
   return [...rows.slice(0, max - 1), { [label]: "Other", [value]: (cents / 100).toFixed(2) }];
 }
 
-// Rolls a ranked list into at most `max` parts, the rest summed (in whole cents) into one "Other".
 function rollUp(rows: Row[], label: string, value: string, max: number) {
   const parts = rows.map((r) => ({ label: String(r[label] ?? ""), value: Math.abs(toNumber(r[value] as string)) })).filter((p) => p.value > 0);
   if (parts.length <= max) return parts;
@@ -78,7 +75,6 @@ function rollUp(rows: Row[], label: string, value: string, max: number) {
 // Month keys read the way the overview writes them: "jun", not "2026-06".
 const axisLabel = (v: unknown) => (isMonthKey(v) ? monthLabel(v as string).slice(0, 3).toLowerCase() : String(v ?? ""));
 
-// A history line takes the colour of what it tracks.
 function sparkColour(field?: string) {
   if (field && /out|spent|spend|expense/i.test(field)) return "var(--chart-out)";
   if (field && /(^|_)in$|income|received|moneyIn/i.test(field)) return "var(--chart-in)";
@@ -91,7 +87,6 @@ const numbersOf = (v: unknown, field?: string) =>
 const toneFill = { in: "bg-chart-in", out: "bg-chart-out", neutral: "bg-steel" } as const;
 type Tone = keyof typeof toneFill;
 
-// Spending reads in the app's money-out colour, income in money-in, anything else neutral.
 // The model names the tone; for an older view that did not, it is guessed from the field.
 function tone(rows: Row[], value: string, named?: Tone) {
   if (named) return toneFill[named];
@@ -110,13 +105,12 @@ const frameHeight: Record<FrameKind, string> = {
   list: "h-48",
 };
 
-// A part the model has named but not written yet: a quiet pulse where it will appear.
 function Frame({ props }: ViewProps<{ of?: FrameKind }>) {
   if (!useContext(ReplyLive)) return null;
   return <div aria-hidden className={`${frameHeight[props.of ?? "list"]} animate-pulse rounded-[1.1rem] border border-dashed border-line bg-night-2/60`} />;
 }
 
-// A figure whose characters rise into place one after another. Screen readers get it whole.
+// Screen readers get the figure whole.
 function PopNumber({ text }: { text: string }) {
   return (
     <>
@@ -270,7 +264,6 @@ function Columns({
   // Bars grow from zero, so money out is drawn by its size; the format decides how it reads.
   const signed = props.format === "signed";
   const data = rowsOf(props.rows).slice(-MAX_COLUMNS).map((r) => ({
-    // Month keys read the way the overview writes them: "jun", not "2026-06".
     label: isMonthKey(r[props.label]) ? monthLabel(r[props.label] as string).slice(0, 3).toLowerCase() : String(r[props.label] ?? ""),
     ...Object.fromEntries(series.map((s) => [s.key, signed ? toNumber(r[s.key] as string) : Math.abs(toNumber(r[s.key] as string))])),
   }));
@@ -338,7 +331,6 @@ function Delta({ value, good = "down" }: { value: unknown; good?: "up" | "down" 
   );
 }
 
-// A report table: up to five columns of real figures, with changes, inline bars, sparklines and a total row.
 function Table({
   props,
 }: ViewProps<{
@@ -351,8 +343,7 @@ function Table({
   const rows = rowsOf(props.rows).slice(0, props.max ?? MAX);
   const top = (field: string) => Math.max(1e-9, ...rows.map((r) => Math.abs(toNumber(r[field] as string))));
   const sum = (field: string) => rows.reduce((n, r) => n + Math.round(toNumber(r[field] as string) * 100), 0) / 100;
-  // A phone fits about three columns of figures. Past that, sparklines and plain money columns wait for a wider
-  // screen; the name, the bar column and the change stay.
+  // A phone fits about three figure columns; past that, sparklines and plain money columns wait for a wider screen.
   const crowded = props.columns.filter((c) => c.format !== "spark").length > 3;
   const phoneHidden = (f: ColumnFormat) => (f === "spark" || (crowded && (f === "money" || f === "signed")) ? "hidden sm:table-cell" : "");
   const cell = (r: Row, c: (typeof props.columns)[number]) => {
@@ -459,9 +450,11 @@ function Flow({ props }: ViewProps<{ from: string; total?: unknown; rows?: unkno
   // What came in but was not spent, in whole cents.
   const left = (Math.round(Math.abs(toNumber(props.total as string)) * 100) - spent.reduce((n, p) => n + Math.round(p.value * 100), 0)) / 100;
   if (props.total != null && left > 0) parts.push({ label: "left over", value: left, color: "var(--good)" });
+  // Spent more than came in: the source can't be what came in, so it says spent and names the gap.
+  const over = props.total != null && left < 0 ? -left : 0;
   return (
     <div className="fill-in rounded-[1.1rem] bg-night-2 p-4">
-      <ViewFlow from={props.from} parts={parts} fmt={(v) => show(v, "money", currency)} />
+      <ViewFlow from={over ? "spent" : props.from} over={over ? `${show(over, "money", currency)} more than ${props.from}` : undefined} parts={parts} fmt={(v) => show(v, "money", currency)} />
     </div>
   );
 }

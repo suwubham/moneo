@@ -56,7 +56,7 @@ export type TransferInput = z.infer<typeof transferInput>;
 
 export const PAGE_SIZE = 50;
 
-export function getTransactions(userId: string, filter: TxFilter, page = { limit: PAGE_SIZE, offset: 0 }) {
+export function getTransactions(userId: string, filter: TxFilter, page: { limit: number; offset: number; order?: "newest" | "largest" } = { limit: PAGE_SIZE, offset: 0 }) {
   return listTransactions(getDb(), userId, filter, page);
 }
 
@@ -92,7 +92,6 @@ export async function createTransactionOnce(userId: string, id: string, input: T
   });
 }
 
-// One row of a transfer is changed through its transfer, so the two rows never disagree.
 const partOfTransfer = () => new AppError(409, "part_of_transfer", "This is one side of a transfer. Change the transfer instead.");
 
 export async function updateTransaction(userId: string, id: string, input: TransactionInput, outer?: Tx) {
@@ -107,7 +106,6 @@ export async function updateTransaction(userId: string, id: string, input: Trans
   });
 }
 
-// Deleting either row of a transfer deletes both.
 export async function deleteTransaction(userId: string, id: string, outer?: Tx) {
   await inUnit(outer, async (tx) => {
     const row = await findTransaction(tx, userId, id);
@@ -117,8 +115,7 @@ export async function deleteTransaction(userId: string, id: string, outer?: Tx) 
   });
 }
 
-// A transfer is two rows: money out of one account and the same money into the other. Neither counts as spending
-// or income, so both stay out of budgets and reports.
+// Neither row counts as spending or income, so both stay out of budgets and reports.
 function transferRows(userId: string, transferId: string, input: TransferInput) {
   if (input.fromAccountId === input.toAccountId) throw validationError([{ path: ["toAccountId"], message: "Pick two different accounts." }]);
   const shared = { userId, transferId, occurredOn: input.occurredOn, description: input.description, note: input.note, categoryId: null, budgetId: null, excludeFromBudgets: true };
@@ -155,7 +152,6 @@ export async function updateTransfer(userId: string, transferId: string, input: 
   });
 }
 
-// Turns loose in/out pairs between your own accounts into transfers. See linkTransferPairs for what counts as a pair.
 export async function linkTransfers(userId: string) {
   return unitOfWork((tx) => linkTransferPairs(tx, userId));
 }

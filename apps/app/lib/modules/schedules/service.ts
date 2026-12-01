@@ -9,7 +9,7 @@ import { assertCategory } from "@/lib/modules/categories/service";
 import { listForMatching } from "@/lib/modules/transactions/repository";
 import { createTransaction, createTransfer } from "@/lib/modules/transactions/service";
 import { type Timing, nextDate } from "./repeat";
-import { type ScheduleRow, findSchedule, insertSchedule, listSchedules, lockSchedule, patchSchedule, removeSchedule } from "./repository";
+import { type ScheduleRow, dueTotals, findSchedule, insertSchedule, listSchedules, lockSchedule, monthlyTotals, patchSchedule, removeSchedule } from "./repository";
 import { type Schedule, repeatUnits, scheduleKinds } from "./schema";
 
 const blank = (v: unknown) => v === "" || v == null;
@@ -39,7 +39,6 @@ export const scheduleInput = z
     if (v.kind === "transfer" && v.toAccountId === v.accountId) ctx.addIssue({ code: "custom", path: ["toAccountId"], message: "Pick two different accounts." });
     if (v.endOn && v.endOn < v.nextOn) ctx.addIssue({ code: "custom", path: ["endOn"], message: "The end comes before the next payment." });
   })
-  // A transfer has no category; money in or out has no second account.
   .transform((v) => (v.kind === "transfer" ? { ...v, categoryId: null } : { ...v, toAccountId: null }));
 
 export type ScheduleInput = z.infer<typeof scheduleInput>;
@@ -78,6 +77,14 @@ export function getSchedules(userId: string) {
   return listSchedules(getDb(), userId);
 }
 
+// A typical month of the schedules still running: totals worked out in SQL, and money in, money out and transfers
+// kept apart, so nothing ever adds a salary to a bill.
+export async function getMonthlyPlan(userId: string) {
+  const [rows, totals] = await Promise.all([listSchedules(getDb(), userId), monthlyTotals(getDb(), userId)]);
+  const live = rows.filter((r) => r.nextOn).sort((a, b) => Number(b.perMonth) - Number(a.perMonth));
+  return { totals, moneyIn: live.filter((r) => r.kind === "in"), moneyOut: live.filter((r) => r.kind === "out"), transfers: live.filter((r) => r.kind === "transfer") };
+}
+
 export async function createSchedule(userId: string, input: ScheduleInput, outer?: Tx) {
   return inUnit(outer, async (tx) => {
     await check(userId, input, tx);
@@ -86,8 +93,7 @@ export async function createSchedule(userId: string, input: ScheduleInput, outer
   });
 }
 
-// A new next date or a new repeat starts the count again from that date. Anything else keeps the count, so a
-// schedule on the 31st stays on the 31st after its amount changes.
+// A new date or repeat restarts the count; anything else keeps it, so a schedule on the 31st stays on the 31st.
 export async function updateSchedule(userId: string, id: string, input: ScheduleInput) {
   return unitOfWork(async (tx) => {
     const row = await lockSchedule(tx, userId, id);
@@ -107,7 +113,6 @@ export async function deleteSchedule(userId: string, id: string) {
   });
 }
 
-// The payment due on `on` is handled: move to the one after it, or end the schedule.
 async function advance(tx: Tx, userId: string, row: Schedule) {
   const done = row.done + 1;
   const remaining = row.remaining === null ? null : Math.max(0, row.remaining - 1);
@@ -124,8 +129,6 @@ async function lockDue(tx: Tx, userId: string, id: string, on: string) {
 
 const payInput = z.object({ amount: amountInput.optional(), date: z.iso.date("Pick a date.").optional() });
 
-// Adds the payment due on `on` as a transaction (or a transfer), with the schedule's amount and date unless the
-// person changed them (a bill that came in higher, a salary that landed a day late), then moves the schedule on.
 export async function paySchedule(userId: string, id: string, on: string, change: { amount?: string; date?: string } = {}) {
   const { amount, date } = parse(payInput, change);
   await unitOfWork(async (tx) => {
@@ -152,8 +155,8 @@ export type DueSchedule = ScheduleRow & { nextOn: string; maybeSaved: { descript
 // About how many days apart its payments are, so the duplicate check never reaches the one before.
 const spacing = (r: Pick<ScheduleRow, "every" | "unit">) => r.every * { day: 1, week: 7, month: 28, year: 365 }[r.unit];
 
-// Payments due by `until` (overdue ones included), oldest first. Each says whether a transaction for the same money
-// is already in the account near its date, like one a forwarded bank email added, so the person can skip it instead.
+// Overdue ones included. Each says whether matching money is already in the account near its date (say from a
+// forwarded bank email), so the person can skip it.
 export async function getDueSchedules(userId: string, today: string, days = 7): Promise<DueSchedule[]> {
   const rows = (await listSchedules(getDb(), userId, { dueBy: shiftDays(today, days) })) as (ScheduleRow & { nextOn: string })[];
   if (!rows.length) return [];
@@ -173,4 +176,8 @@ export async function assertSchedule(userId: string, id: string) {
   const row = await findSchedule(getDb(), userId, id);
   if (!row) throw notFound("schedule");
   return row;
+}
+
+export function getDueTotals(userId: string, today: string, days = 7) {
+  return dueTotals(getDb(), userId, shiftDays(today, days));
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
-import { currentMonth, isMonthKey, monthOf, todayIso } from "@/lib/core/dates";
+import { currentMonth, dayLabel, isMonthKey, monthLabel, monthOf, todayIso } from "@/lib/core/dates";
 import { getAccounts } from "@/lib/modules/accounts/service";
 import { getBudgetProgress, statusOf } from "@/lib/modules/budgets/service";
 import { getCategories } from "@/lib/modules/categories/service";
@@ -9,10 +9,11 @@ import { getCategoryTrend, getFlowTotals, getMonthlyFlow, getSpendingByCategory 
 import { getTotals, getTransactions } from "@/lib/modules/transactions/service";
 import { repeatLabel } from "@/lib/modules/schedules/repeat";
 import { repeatUnits, scheduleKinds } from "@/lib/modules/schedules/schema";
-import { getDueSchedules, getSchedules } from "@/lib/modules/schedules/service";
+import { getDueSchedules, getDueTotals, getMonthlyPlan } from "@/lib/modules/schedules/service";
 import { log } from "@/lib/core/log";
+import { plainAmount, withSign } from "@/lib/core/money";
 import { SANDBOX_ROWS, type TurnSandbox, sandboxTransactions } from "@/lib/modules/files/service";
-import { accountKinds } from "@/lib/modules/accounts/constants";
+import { accountKinds, balanceSplit, isOwed } from "@/lib/modules/accounts/constants";
 import {
   type TurnChanges,
   suggestAccount,
@@ -31,10 +32,8 @@ const monthKey = z.string().regex(/^\d{4}-\d{2}$/).describe("Month as YYYY-MM");
 
 const sandboxFail = "The sandbox did not work just now. Try once more; if it fails again, answer without the file.";
 
-// Every tool closes over the signed-in user's id. The model never chooses whose data it reads.
-// With `views`, each data tool keeps what it found for show_view, and says under which view_data key.
-// With a sandbox for this turn, the data tools can also save their full result into it for make_files.
-// With `changes`, the suggest_* tools are added. They write nothing: each suggestion becomes a card the person saves or skips.
+// Every tool closes over the signed-in user's id; the model never chooses whose data it reads.
+// The suggest_* tools write nothing: each suggestion becomes a card the person saves or skips.
 export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnChanges, views?: TurnViews) {
   const keep = (source: string, value: unknown) => {
     const key = views?.add(source, value);
@@ -71,13 +70,24 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
   const listAccounts = tool(
     async () => {
       const rows = await getAccounts(userId);
-      return JSON.stringify(
-        rows.map((a) => ({ id: a.id, name: a.name, kind: a.kind, balance: a.balance, archived: Boolean(a.archivedAt), transactions: a.count })),
-      );
+      const { have, owed, net } = balanceSplit(rows.filter((a) => !a.archivedAt));
+      const totals = { have: plainAmount(have), owe: plainAmount(owed), net: (net < 0 ? "-" : "") + plainAmount(net) };
+      const live = rows.filter((a) => !a.archivedAt).sort((a, b) => Number(b.balance) - Number(a.balance));
+      const owes = (a: (typeof live)[number]) => isOwed(a.kind) && Number(a.balance) < 0;
+      const view = keep("list_accounts", {
+        totals,
+        held: live.filter((a) => !owes(a)).map((a) => ({ name: a.name, kind: a.kind, balance: a.balance })),
+        owed: live.filter(owes).map((a) => ({ name: a.name, kind: a.kind, owed: a.balance.replace(/^-/, "") })),
+      });
+      return JSON.stringify({
+        ...view,
+        totals,
+        accounts: rows.map((a) => ({ id: a.id, name: a.name, kind: a.kind, balance: a.balance, archived: Boolean(a.archivedAt), transactions: a.count })),
+      });
     },
     {
       name: "list_accounts",
-      description: "List the user's accounts with their current balance. Credit cards and loans hold money owed: a negative balance is the amount owed, and it is not money the user has. Card payments are transfers, not spending.",
+      description: "List the user's accounts with their current balance, and totals over the accounts not archived: have (money they hold), owe (owed on cards and loans, positive) and net (have minus owe). Quote these totals; never add balances up yourself. Credit cards and loans hold money owed: a negative balance is the amount owed, and it is not money the user has. Card payments are transfers, not spending.",
       schema: z.object({}),
     },
   );
@@ -108,7 +118,6 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
         minAbs: a.min_amount,
         maxAbs: a.max_amount,
       };
-      // A view gets the same rows without their ids.
       const forView = (rows: Awaited<ReturnType<typeof getTransactions>>, sum: unknown) =>
         keep("search_transactions", {
           totals: sum,
@@ -130,7 +139,7 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
         });
       }
       const [rows, sum] = await Promise.all([
-        getTransactions(userId, filter, { limit: a.limit ?? 30, offset: 0 }),
+        getTransactions(userId, filter, { limit: a.limit ?? 30, offset: 0, order: a.order ?? "newest" }),
         getTotals(userId, filter),
       ]);
       return JSON.stringify({
@@ -154,7 +163,7 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
       name: "search_transactions",
       description:
         "Find transactions with optional filters. Amounts are signed: negative is money out, positive is money in. " +
-        "Returns totals (count, moneyIn, moneyOut) for ALL matches plus up to `limit` newest rows. " +
+        "Returns totals (count, moneyIn, moneyOut) for ALL matches plus up to `limit` rows, newest first, or biggest amount first with order 'largest' (for the biggest expenses, use direction 'out' and order 'largest'). " +
         "`to` is exclusive, so a whole month is from=YYYY-MM-01 to=first day of next month.",
       schema: z.object({
         from: day.optional(),
@@ -167,6 +176,7 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
         min_amount: z.number().nonnegative().optional().describe("Minimum absolute amount"),
         max_amount: z.number().nonnegative().optional().describe("Maximum absolute amount"),
         limit: z.number().int().min(1).max(100).optional(),
+        order: z.enum(["newest", "largest"]).optional().describe("newest (the default) or largest amount first"),
         ...save,
       }),
     },
@@ -191,14 +201,28 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
   const cashFlow = tool(
     async (a, config) => {
       const month = a.month && isMonthKey(a.month) ? monthOf(a.month) : currentMonth();
-      const rows = await getMonthlyFlow(userId, month, a.months ?? 6);
-      const view = keep("monthly_cash_flow", rows);
+      const n = a.months ?? 6;
+      const flow = await getMonthlyFlow(userId, month, n);
+      const cents = (v: number) => Math.round(v * 100);
+      const rows = flow.map((r) => ({ ...r, net: (cents(r.moneyIn) - cents(r.moneyOut)) / 100 }));
+      const t = await getFlowTotals(userId, { start: monthOf(rows[0].month).start, end: month.end });
+      const net = (cents(Number(t.moneyIn)) - cents(Number(t.moneyOut))) / 100;
+      const [prev, last] = rows.slice(-2);
+      const summary = {
+        totals: { moneyIn: t.moneyIn, moneyOut: t.moneyOut, net: net.toFixed(2), months: rows.length },
+        latest: last,
+        ...(prev && { previous: prev, change: { moneyIn: changeText(last.moneyIn, prev.moneyIn, prev.month), moneyOut: changeText(last.moneyOut, prev.moneyOut, prev.month) } }),
+      };
+      const view = { ...keep("monthly_cash_flow", rows), summary_view_data: keep("cash_flow_summary", summary).view_data };
       if (wantsSave(a)) return saved("monthly_cash_flow", a, rows, rows.length, config?.signal, view);
-      return JSON.stringify({ ...view, rows });
+      return JSON.stringify({ ...view, rows, ...summary });
     },
     {
       name: "monthly_cash_flow",
-      description: "Money in and money out per month, for the `months` months ending with `month` (default: this month).",
+      description:
+        "Money in, money out and net (in minus out) per month, for the `months` months ending with `month` (default: this month, which may still be running). " +
+        "Also totals over all those months, and the last month against the one before. Quote these; never add months up yourself. " +
+        "It returns two view_data keys: monthly_cash_flow (the months, for charts) and cash_flow_summary (totals, latest, previous, change), for show_view.",
       schema: z.object({ month: monthKey.optional(), months: z.number().int().min(1).max(24).optional(), ...save }),
     },
   );
@@ -206,8 +230,10 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
   const categoryTrend = tool(
     async (a) => {
       const month = a.month && isMonthKey(a.month) ? monthOf(a.month) : currentMonth();
-      const trend = await getCategoryTrend(userId, month, a.months ?? 6);
-      const view = keep("category_trend", trend);
+      // At least six months, so every sparkline has a shape; this and last month stay the last two either way.
+      const trend = await getCategoryTrend(userId, month, Math.max(6, a.months ?? 6));
+      const name = (key: string) => monthLabel(key).split(" ")[0].toLowerCase();
+      const view = keep("category_trend", { ...trend, thisMonthName: name(trend.months.at(-1)!), lastMonthName: name(trend.months.at(-2)!) });
       return JSON.stringify({ ...view, ...trend });
     },
     {
@@ -215,7 +241,7 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
       description:
         "Spending per category month by month, for the `months` months ending with `month` (default: this month, which may still be running). " +
         "Each category has its total, monthly average, this month, last month, the change between them (a ratio: 0.25 is 25% more) and byMonth for a sparkline. " +
-        "Use it to compare categories over time or to report how spending is moving.",
+        "Use it to compare one month with the one before, or to report how spending is moving. Not for totals over a period (like the last three months): that is spending_by_category.",
       schema: z.object({ month: monthKey.optional(), months: z.number().int().min(2).max(12).optional() }),
     },
   );
@@ -225,12 +251,13 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
       const month = a.month && isMonthKey(a.month) ? monthOf(a.month) : currentMonth();
       const rows = (await getBudgetProgress(userId, month)).map((b) => {
         const { ratio, status } = statusOf(b);
-        return { id: b.id, budget: b.name, kind: b.kind, limit: b.amount, spent: b.spent, used: `${Math.round(ratio * 100)}%`, status };
+        const left = ((Math.round(Number(b.amount) * 100) - Math.round(Number(b.spent) * 100)) / 100).toFixed(2);
+        const over_by = left.startsWith("-") ? left.slice(1) : undefined;
+        return { id: b.id, budget: b.name, kind: b.kind, limit: b.amount, spent: b.spent, left, over_by, used: `${Math.round(ratio * 100)}%`, status };
       });
-      // The view gets the budgets without ids.
       const view = keep(
         "budget_status",
-        rows.map((b) => ({ budget: b.budget, kind: b.kind, limit: b.limit, spent: b.spent, used: b.used, status: b.status })),
+        rows.map((b) => ({ budget: b.budget, kind: b.kind, limit: b.limit, spent: b.spent, left: b.left, over_by: b.over_by, used: b.used, status: b.status })),
       );
       if (wantsSave(a)) return saved("budget_status", a, rows, rows.length, config?.signal, view);
       return JSON.stringify({ ...view, rows });
@@ -245,31 +272,51 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
   const listScheduled = tool(
     async (a) => {
       const today = todayIso();
-      const rows = a.due_within_days != null ? await getDueSchedules(userId, today, a.due_within_days) : await getSchedules(userId);
-      const out = rows.map((r) => ({
+      if (a.due_within_days != null) {
+        const [rows, t] = await Promise.all([getDueSchedules(userId, today, a.due_within_days), getDueTotals(userId, today, a.due_within_days)]);
+        const due = rows.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          description: r.description,
+          amount: r.kind === "in" ? r.amount : withSign(r.amount, "out"),
+          account: r.accountName,
+          to_account: r.toAccountName ?? undefined,
+          next_date: r.nextOn,
+          when: dayLabel(r.nextOn, today),
+          late: r.nextOn < today ? true : undefined,
+          maybe_already_saved: r.maybeSaved ?? undefined,
+        }));
+        const totals = { money_in: t.moneyIn, money_out: t.moneyOut, transfers: t.transfers };
+        const view = keep("list_scheduled", { totals, due: due.map(({ id, next_date, maybe_already_saved, ...rest }) => (void id, void next_date, void maybe_already_saved, rest)) });
+        return JSON.stringify({ ...view, today, totals, due });
+      }
+      const plan = await getMonthlyPlan(userId);
+      const item = (r: (typeof plan.moneyOut)[number]) => ({
         id: r.id,
-        kind: r.kind,
         description: r.description,
+        per_month: r.perMonth,
         amount: r.amount,
+        repeats: repeatLabel(r.every, r.unit),
         account: r.accountName,
         to_account: r.toAccountName ?? undefined,
         category: r.categoryName ?? undefined,
-        repeats: repeatLabel(r.every, r.unit),
         next_date: r.nextOn,
-        late: r.nextOn && r.nextOn < today ? true : undefined,
+        when: r.nextOn ? dayLabel(r.nextOn, today) : undefined,
         payments_left: r.remaining ?? undefined,
-        end_date: r.endOn ?? undefined,
-        maybe_already_saved: "maybeSaved" in r && r.maybeSaved ? r.maybeSaved : undefined,
-      }));
-      const view = keep("list_scheduled", out.map(({ id, ...rest }) => (void id, rest)));
-      return JSON.stringify({ ...view, today, scheduled: out });
+      });
+      const per_month = { money_in: plan.totals.moneyIn, money_out: plan.totals.moneyOut, left: plan.totals.left, transfers: plan.totals.transfers };
+      const lists = { money_in: plan.moneyIn.map(item), money_out: plan.moneyOut.map(item), transfers: plan.transfers.map(item) };
+      const noIds = (rows: ReturnType<typeof item>[]) => rows.map(({ id, account, next_date, ...rest }) => (void id, void account, void next_date, rest));
+      const view = keep("list_scheduled", { per_month, money_in: noIds(lists.money_in), money_out: noIds(lists.money_out), transfers: noIds(lists.transfers) });
+      return JSON.stringify({ ...view, today, per_month, ...lists });
     },
     {
       name: "list_scheduled",
       description:
-        "The person's scheduled payments: bills, salary, subscriptions and regular transfers, with how often they repeat and their next date. " +
-        "kind is out (money out), in (money in) or transfer; amounts are positive. next_date null means it has ended. " +
-        "With due_within_days, only payments due by then, late ones included, oldest first; maybe_already_saved names a transaction that may already be this payment. " +
+        "The person's scheduled payments still running (bills, salary, subscriptions, regular transfers) as a typical month. " +
+        "per_month has money_in, money_out and left (money_in minus money_out), worked out for you: weekly and yearly payments are averaged to a month, and transfers stay out of both because the money stays theirs. Quote these; never add up amounts yourself. " +
+        "money_in, money_out and transfers list each schedule, biggest per_month first; amount is what each payment is and repeats says how often. " +
+        "With due_within_days instead: only payments due by then, late ones included, oldest first, with totals for money_in, money_out and transfers worked out for you, and amount signed (negative is money out; a transfer is negative because it leaves its account); maybe_already_saved names a transaction that may already be this payment. " +
         "A schedule adds nothing by itself: the person taps add on each due payment on their overview.",
       schema: z.object({ due_within_days: z.number().int().min(0).max(366).optional().describe("Only payments due within this many days from today, e.g. 7 for this week") }),
     },
@@ -302,11 +349,11 @@ export function financeTools(userId: string, box?: TurnSandbox, changes?: TurnCh
   return [...tools, makeFiles];
 }
 
-// Draws a view under the answer from data the other tools found. It reads only this turn's view_data and writes nothing.
+// Reads only this turn's view_data and writes nothing.
 function viewTool(views: TurnViews) {
   return tool(
     async (a, config) => {
-      // LangGraph hands each tool a writer; what it writes goes straight to the chat as the view is drawn.
+      // What LangGraph's writer gets goes straight to the chat as the view is drawn.
       const writer = (config as { writer?: ((chunk: unknown) => void) | null }).writer;
       const emit: Emit = (message) => writer?.({ ui: message });
       return views.draw(a.brief, a.data, emit, config?.signal);
@@ -322,6 +369,14 @@ function viewTool(views: TurnViews) {
       }),
     },
   );
+}
+
+// "down 32% on october", from the person's own figures, so a Stat note can bind to it.
+function changeText(now: number, before: number, beforeKey: string) {
+  if (!before) return null;
+  const pct = Math.round(((now - before) / before) * 100);
+  const month = monthLabel(beforeKey).split(" ")[0].toLowerCase();
+  return pct === 0 ? `same as ${month}` : `${pct > 0 ? "up" : "down"} ${Math.abs(pct)}% on ${month}`;
 }
 
 const SUGGEST = " Nothing is saved: the person sees a card under your reply and taps Save or Skip on each one.";

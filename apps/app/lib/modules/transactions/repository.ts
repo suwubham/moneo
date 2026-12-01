@@ -43,12 +43,11 @@ function where(userId: string, f: TxFilter): SQL | undefined {
   );
 }
 
-// The other row of a transfer, and the account it sits in.
 const otherLeg = alias(transactions, "other_leg");
 const otherAccount = alias(accounts, "other_account");
 
-export function listTransactions(c: Conn, userId: string, f: TxFilter, page: { limit: number; offset: number }) {
-  // Each account's balance after each of its rows, counted over all of them, not just the ones the filter shows.
+export function listTransactions(c: Conn, userId: string, f: TxFilter, page: { limit: number; offset: number; order?: "newest" | "largest" }) {
+  // Counted over all rows, not just the ones the filter shows.
   const running = c.$with("running").as(
     c
       .select({
@@ -91,13 +90,18 @@ export function listTransactions(c: Conn, userId: string, f: TxFilter, page: { l
     .leftJoin(otherLeg, and(eq(otherLeg.transferId, transactions.transferId), ne(otherLeg.id, transactions.id), eq(otherLeg.userId, userId)))
     .leftJoin(otherAccount, eq(otherAccount.id, otherLeg.accountId))
     .where(where(userId, f))
-    .orderBy(desc(transactions.occurredOn), desc(transactions.createdAt), desc(transactions.id))
+    .orderBy(
+      ...(page.order === "largest" ? [desc(sql`abs(${transactions.amount})`)] : []),
+      desc(transactions.occurredOn),
+      desc(transactions.createdAt),
+      desc(transactions.id),
+    )
     .limit(page.limit)
     .offset(page.offset);
 }
 
 export async function totals(c: Conn, userId: string, f: TxFilter) {
-  // Across all accounts a transfer only moves money around, so it is neither in nor out. For one account it is both.
+  // Across all accounts a transfer is neither in nor out; for one account it is.
   const counts = f.accountId ? sql`true` : sql`${transactions.transferId} is null`;
   const [row] = await c
     .select({
@@ -134,7 +138,6 @@ export async function insertTransactions(c: Conn, rows: (typeof transactions.$in
   for (let i = 0; i < rows.length; i += 1000) await c.insert(transactions).values(rows.slice(i, i + 1000));
 }
 
-// What an import compares against to skip rows it already brought in.
 export function listForMatching(c: Conn, userId: string, accountIds: string[], range: { from: string; to: string }) {
   return c
     .select({
@@ -157,7 +160,6 @@ export function listForMatching(c: Conn, userId: string, accountIds: string[], r
     );
 }
 
-// For imports: fills in budget links and exclusions on rows that were brought in before.
 export async function setBudgetFor(c: Conn, userId: string, budgetId: string, ids: string[]) {
   for (let i = 0; i < ids.length; i += 1000) {
     await c
@@ -200,9 +202,8 @@ export async function removeTransfer(c: Conn, userId: string, transferId: string
   return rows.length > 0;
 }
 
-// Links money moved between two of your own accounts that was saved as two loose rows (as Cashew exports it):
-// one out and one in on the same day, same amount, same description and category, in different accounts.
-// Each row pairs at most once. Returns how many transfers it made.
+// Pairs one out and one in on the same day, amount, description and category, in different accounts (as Cashew
+// exports transfers). Each row pairs at most once.
 export async function linkTransferPairs(c: Conn, userId: string) {
   const rows = await c.execute<{ id: string }>(sql`
     with loose as (

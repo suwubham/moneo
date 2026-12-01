@@ -8,7 +8,7 @@ import { chatModel } from "@/lib/modules/ai/model";
 import { visibleText } from "@/lib/modules/ai/text";
 import { FRAME, type FrameKind, type UiMessage, VIEW_CATALOG, viewApis } from "./ui/catalog";
 
-// A view holds at most this many rows per list; it shows eight, so this is plenty and keeps stored replies small.
+// A view shows eight rows per list; this is plenty and keeps stored replies small.
 const MAX_ROWS = 200;
 const MAX_SOURCES = 30;
 const ATTEMPTS = 2;
@@ -20,13 +20,12 @@ const viewGenerator = () => (generator ??= new A2uiGenerator([new CatalogConfig(
 
 export type Emit = (message: UiMessage) => void;
 
-// One per chat turn. The data tools put what they found here; show_view draws a view from it.
 // The model only lays the view out and binds to the data: every figure on screen comes from a tool, never from the model.
 export class TurnViews {
   private data = new Map<string, unknown>();
   private counts = new Map<string, number>();
   private drawn = 0;
-  // Everything sent to the chat for this reply, kept with it so the views come back when the chat is opened again.
+  // Kept with the reply so the views come back when the chat is reopened.
   messages: UiMessage[] = [];
 
   add(source: string, value: unknown) {
@@ -56,11 +55,10 @@ export class TurnViews {
         this.messages.push(m);
         emit(m);
       };
-      // Takes back whatever part of this view already went out.
       const takeBack = () => {
         this.messages = this.messages.filter((m) => !sent.includes(m));
       };
-      // The view shows as one frame straight away, with the data already in it, while the composer starts writing.
+      // One frame shows straight away, with the data already in it, while the composer starts writing.
       send({ version: "1.0", createSurface: { surfaceId, catalogId: VIEW_CATALOG, components: [ROOT_FRAME], dataModel: { data } } });
       let raw = "";
       try {
@@ -149,16 +147,12 @@ export function readingOrder(batch: Part[]): Part[] {
 
 // Frames for parts not written yet, and building in reading order, follow CopilotKit's A2UI playground
 // (github.com/CopilotKit/CopilotKit, examples/showcases/a2ui-playground, MIT).
-// Turns the model's messages into the ones the chat gets, all on our surface (already open, with the server's data).
-// The model's own data writes are dropped, and so is anything aimed at a second surface. A part that names children
-// not written yet goes out with a frame for each, so the layout shows first and fills in as the model writes.
+// The model's own data writes are dropped, and so is anything aimed at a second surface.
 export function rewriter(surfaceId: string, send: Emit) {
   let theirs: string | undefined;
-  // The latest version of every part, frames included; root starts as the frame the view opened with.
   const parts = new Map<string, Part>([[ROOT_FRAME.id, ROOT_FRAME]]);
   const framed = new Set<string>([ROOT_FRAME.id]);
 
-  // One part, with a frame for each child not written yet, as one message.
   const sendPart = (c: Part) => {
     const out: Part[] = [c];
     parts.set(c.id, c);
@@ -173,9 +167,7 @@ export function rewriter(surfaceId: string, send: Emit) {
     send({ version: "1.0", updateComponents: { surfaceId, components: out } });
   };
 
-  // The model may write children before parents, and the compiler then hands over several parts at once.
-  // They go out one per message in reading order (each parent before its children), so the chat can show
-  // the build top-down whatever order the model wrote it in.
+  // The model may write children before parents; reading order lets the chat show the build top-down anyway.
   const forward = (written: Part[]) => {
     for (const c of readingOrder(written)) sendPart(c);
   };
@@ -191,7 +183,6 @@ export function rewriter(surfaceId: string, send: Emit) {
       } else if (update && update.surfaceId === theirs) forward(update.components);
     },
     started: () => theirs !== undefined,
-    // Parts named but never written.
     pending: () => [...framed],
     parts: () => [...parts.values()],
   };
@@ -203,7 +194,7 @@ function trim(value: unknown, depth = 0): unknown {
   return value;
 }
 
-// What the composer is told about each piece of data: its path, and a couple of rows so it uses the real field names.
+// A couple of rows per path, so the composer uses the real field names.
 export function shapes(data: Record<string, unknown>) {
   const lines: string[] = [];
   const walk = (path: string, v: unknown, depth: number) => {
@@ -229,15 +220,20 @@ How to write it:
 - For a list, use BarList, Columns, Meters, Table or Transactions bound to the list. Do not build rows with _template.
 
 What to show:
-- Use the component built for the question:
-  - headline figures: a Grid of two to four Stats. Give a Stat a spark (its history, from monthly_cash_flow or a category's byMonth) when the trend matters.
-  - share of a whole (what spending is made of): Donut, at most six slices.
-  - a ranked list longer than six, or a single month's categories: BarList.
-  - where money in went: Flow, from money in (total bound to moneyIn) into the categories; what is not spent shows as left over.
-  - money in against money out by month: Columns. One or more figures over many months, or a running balance: Trend (area for a single line).
-  - comparing categories across months (category_trend): Table with columns like category (text), this month (bar), last month (money), change (delta) and the last months (spark), with total for money columns.
-  - budgets: Meters. Particular transactions: Transactions.
+- Match the question. These are the common ones; bind to the data named, and leave out what is not in the data:
+  - how did a month go (a summary): Title; a Grid of three Stats from cash_flow_summary/latest: money in, money out, and net (format signed, trend good when it is positive, watch when it is not), each with a note bound to cash_flow_summary/change and a spark from monthly_cash_flow; then a Flow from money in (total bound to spending_by_category moneyIn) into its categories; then the category_trend Table if there is one.
+  - where the money goes over a period: a Donut of spending_by_category categories (centre like "spent sep to nov"), with Stats for moneyIn and moneyOut of the same dates. When the question covers more than one month, leave category_trend out entirely: its table compares only the last month with the one before, which contradicts a period's figures.
+  - compare two months: a Grid of Stats for the later month (money in, money out, net) with notes from cash_flow_summary/change; then the category_trend Table with columns category (text), thisMonth (bar), lastMonth (money), change (delta) and byMonth (spark), titled with thisMonthName and lastMonthName, with total.
+  - saving over months: Stats for cash_flow_summary/totals (moneyIn, moneyOut, net signed) with sparks; Columns of monthly_cash_flow moneyIn against moneyOut; a Trend of net (area) when there are six or more months.
+  - biggest expenses or particular transactions: Transactions bound to search_transactions transactions, in the order given; a Stat for the total spent when it helps.
+  - budgets: Meters of budget_status. When one is over, a Stat for its over_by (labelled like "over by", trend watch) leads; otherwise a Stat for left can.
+  - a month's plan (list_scheduled with per_month): a Grid of three Stats (money in, committed, left, from per_month), then a Flow from money in (total bound to per_month/money_in) into money_out by per_month, so the left over shows as its own band. Transfers, if any, go in a small Table (description, per_month), never into the Flow.
+  - payments coming up (list_scheduled with due): Stats for totals.money_in and totals.money_out when both are there, then a Table with description (text), when (text), account (text) and amount (signed).
+  - how much they have (list_accounts): Stats for totals.have, totals.owe and totals.net, then a BarList of held by balance. Owed accounts (cards, loans) are a separate small list, never bars beside what they hold.
+  - anything else: headline figures are a Grid of two to four Stats; a share of a whole is a Donut (at most six slices); a ranked list longer than six is a BarList; one figure over many months is a Trend.
+- Name schedules by description (SIP, Ghar Kharcha), never by category: two can share one. Show dates with a when field when there is one.
 - A simple answer gets one Stat or one list. A report (how did the month go, a breakdown, a comparison) gets a Title, a Grid of Stats, and one or two charts or a table that each show something different. Never more than eight parts.
+- Never put money in and money out in one BarList, Donut or single series: a salary next to bills dwarfs them and reads as one more cost. Keep them in separate parts, or use Flow or Columns, which are made for both.
 - Show each fact once: never a chart and a table of the same rows, never a Donut and a BarList of the same categories, never a Stat that repeats a bar.
 - Columns needs at least three points; with fewer, use Stats.
 - You only see two sample rows of each list, so never claim a figure, a trend or a winner in a title or note. Titles name what is shown ("October spending by category"); notes give context you know, like the period or where the figures come from.

@@ -30,14 +30,12 @@ const grid = <CartesianGrid vertical={false} stroke="var(--line)" />;
 
 type Series = { key: string; label: string; color: string };
 
-// Values lead, names follow, each row keyed by a short stroke of its colour.
 type TipProps = {
   active?: boolean;
   payload?: readonly { dataKey?: unknown; value?: unknown; payload?: unknown }[];
   label?: unknown;
   currency: string;
   series: Series[];
-  // How a value reads; money in the person's currency unless given.
   fmt?: (v: number) => string;
 };
 
@@ -122,9 +120,8 @@ export function FlowChart({ data, currency, active }: { data: FlowPoint[]; curre
   // Set the moment a click is taken, before React re-renders, so a second handler for the same click is ignored.
   const busy = useRef(false);
 
-  // Anywhere in a month's column opens it, worked out from where the click lands, because a tap on a phone
-  // has no hover to tell the chart which month is under the finger. A double click, or a click while one is
-  // loading, does nothing more: the second click would land on the new chart and open whatever moved under it.
+  // Clicks map to months by position: a phone tap has no hover. A double click, or one while loading, is ignored:
+  // the second click would land on the new chart and open whatever moved under it.
   const open = (e: React.MouseEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     const plotLeft = box.left + Y_AXIS;
@@ -159,7 +156,6 @@ export function FlowChart({ data, currency, active }: { data: FlowPoint[]; curre
                 animationDuration={600}
                 animationEasing="ease-out"
               >
-                {/* The open month stays full strength; the others step back. */}
                 {data.map((d) => (
                   <Cell key={d.key} fillOpacity={d.key === shown ? 1 : 0.55} className="transition-[fill-opacity] duration-300" />
                 ))}
@@ -242,10 +238,9 @@ export function BalanceChart({ data, currency }: { data: BalancePoint[]; currenc
   );
 }
 
-// One month of a budget: what it spent and the limit that applied that month.
 export type HistoryPoint = { key: string; label: string; spent: number; limit: number };
 
-// Spent per month in bars, the limit as a step line, so a raised or lowered limit shows from the month it changed.
+// The limit is a step line, so a raised or lowered limit shows from the month it changed.
 export function BudgetHistory({ data, currency }: { data: HistoryPoint[]; currency: string }) {
   const series: Series[] = [
     { key: "spent", label: "spent", color: "var(--chart-in)" },
@@ -298,7 +293,6 @@ function MiniTip({ active, payload, currency }: Pick<TipProps, "active" | "paylo
 // Pinned above the plot and following the pointer sideways; it may rise past the chart but never below it.
 const miniTip = { position: { y: -28 }, allowEscapeViewBox: { x: false, y: true }, isAnimationActive: false, wrapperStyle: { zIndex: 20, pointerEvents: "none" } } as const;
 
-// Small columns for a tile: month labels under each bar, the value on hover, the open month at full strength.
 export function MiniColumns({
   data,
   active,
@@ -341,7 +335,6 @@ export function MiniColumns({
   );
 }
 
-// A small area line for a tile, with the date and amount on hover and the two ends labelled.
 export function MiniTrend({
   data,
   name,
@@ -397,7 +390,6 @@ export function MiniTrend({
 
 export type ViewSeries = Series;
 
-// Columns over time for an assistant view: one or two series from the person's own data, oldest first.
 export function ViewColumns({
   data,
   series,
@@ -448,7 +440,6 @@ export const CATEGORY_COLOURS = [
   "var(--cat-red)",
 ];
 
-// A tiny line of a figure's history, oldest first. Stretches to its box, so it suits a card or a table cell.
 export function Spark({ values, color, className = "h-8 w-full" }: { values: number[]; color: string; className?: string }) {
   if (values.length < 2) return null;
   const w = 100;
@@ -465,7 +456,6 @@ export function Spark({ values, color, className = "h-8 w-full" }: { values: num
   );
 }
 
-// Lines over time for an assistant view: up to three series from the person's own data, oldest first.
 export function ViewTrend({
   data,
   series,
@@ -522,7 +512,6 @@ export function ViewTrend({
 
 export type Slice = { label: string; value: number };
 
-// Parts of one whole as a ring, the total in the middle and each part listed beside it with its share.
 export function ViewDonut({ slices, fmt, centre }: { slices: Slice[]; fmt: (v: number) => string; centre?: string }) {
   const total = slices.reduce((a, s) => a + s.value, 0);
   const share = (v: number) => (total ? `${((v / total) * 100).toFixed(v / total < 0.1 ? 1 : 0)}%` : "");
@@ -539,7 +528,7 @@ export function ViewDonut({ slices, fmt, centre }: { slices: Slice[]; fmt: (v: n
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-          <span className="text-[1.25rem] leading-tight font-semibold tabular-nums">{fmt(total)}</span>
+          <span className={`${fmt(total).length > 9 ? "text-[.95rem]" : "text-[1.25rem]"} leading-tight font-semibold tabular-nums`}>{fmt(total)}</span>
           {centre && <span className="label mx-auto mt-0.5 max-w-[7.5rem] leading-tight">{centre}</span>}
         </div>
       </div>
@@ -557,8 +546,7 @@ export function ViewDonut({ slices, fmt, centre }: { slices: Slice[]; fmt: (v: n
   );
 }
 
-// Where money went: one source split into parts, each band as wide as its amount. Labels sit right of the parts.
-export function ViewFlow({ from, parts, fmt }: { from: string; parts: (Slice & { color: string })[]; fmt: (v: number) => string }) {
+export function ViewFlow({ from, over, parts, fmt }: { from: string; over?: string; parts: (Slice & { color: string })[]; fmt: (v: number) => string }) {
   const total = parts.reduce((a, p) => a + p.value, 0);
   const data = {
     nodes: [{ name: from }, ...parts.map((p) => ({ name: p.label }))],
@@ -570,6 +558,7 @@ export function ViewFlow({ from, parts, fmt }: { from: string; parts: (Slice & {
       <p className="flex flex-wrap items-baseline gap-x-2">
         <span className="label">{from}</span>
         <span className="text-[1.25rem] font-semibold tabular-nums">{fmt(total)}</span>
+        {over && <span className="text-[.9rem] text-accent">{over}</span>}
       </p>
       <div className="chart" style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">

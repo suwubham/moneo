@@ -5,7 +5,7 @@ import { getCategories } from "@/lib/modules/categories/service";
 import { deleteAllData, getProfile } from "@/lib/modules/profiles/service";
 import { createTransaction, getTransactions } from "@/lib/modules/transactions/service";
 import { dueLabel, nextDate, occurrence, repeatLabel } from "./repeat";
-import { createSchedule, deleteSchedule, getDueSchedules, getSchedules, paySchedule, scheduleInput, skipSchedule, updateSchedule } from "./service";
+import { createSchedule, deleteSchedule, getDueSchedules, getMonthlyPlan, getSchedules, paySchedule, scheduleInput, skipSchedule, updateSchedule } from "./service";
 
 const hasDb = Boolean(process.env.DATABASE_URL || process.env.APP_DATABASE_URL);
 
@@ -119,7 +119,32 @@ describe("schedules against Postgres", { skip: !hasDb && "no DATABASE_URL" }, ()
     assert.equal(moved?.done, 0);
   });
 
-  test("someone else cannot touch my schedule", async () => {
+  test("a month's plan averages weekly and yearly payments and leaves transfers and ended ones out", async () => {
+    const solo = `test_schedules_plan_${Date.now()}`;
+    await getProfile(solo);
+    const a = (await createAccount(solo, { name: "A", kind: "checking", openingBalance: "0" })).id;
+    const b = (await createAccount(solo, { name: "B", kind: "savings", openingBalance: "0" })).id;
+    const make = (patch: Record<string, unknown>) =>
+      createSchedule(solo, scheduleInput.parse({ kind: "out", accountId: a, amount: "100", description: "x", every: "1", unit: "month", nextOn: "2026-01-01", ...patch }));
+    try {
+      await make({ kind: "in", amount: "50000", description: "Salary" });
+      await make({ amount: "100", unit: "week", description: "Groceries" });
+      await make({ amount: "1200", unit: "year", description: "Insurance" });
+      await make({ kind: "transfer", toAccountId: b, amount: "5000", description: "Savings" });
+      const ended = await make({ amount: "999", description: "Old gym", remaining: "1" });
+      await skipSchedule(solo, ended.id, "2026-01-01");
+
+      const plan = await getMonthlyPlan(solo);
+      assert.deepEqual(plan.totals, { moneyIn: "50000.00", moneyOut: "533.33", transfers: "5000.00", left: "49466.67" });
+      assert.deepEqual(plan.moneyOut.map((r) => [r.description, r.perMonth]), [["Groceries", "433.33"], ["Insurance", "100.00"]]);
+      assert.equal(plan.transfers.length, 1);
+      assert.equal(plan.moneyIn.length, 1);
+    } finally {
+      await deleteAllData(solo);
+    }
+  });
+
+    test("someone else cannot touch my schedule", async () => {
     const [mine] = await getSchedules(me);
     await assert.rejects(skipSchedule(other, mine.id, mine.nextOn ?? ""), { code: "not_found" });
     await assert.rejects(deleteSchedule(other, mine.id), { code: "not_found" });
