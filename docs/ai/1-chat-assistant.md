@@ -131,7 +131,7 @@ const system = new SystemMessage(systemPrompt(ctx));
 ```
 
 - `financeTools(userId)` makes the six tools. Each one already holds your user id inside it, so the AI can never ask about another person. See [page 2](2-tools.md).
-- `chatModel()` (`apps/app/lib/modules/ai/model.ts:7-20`) sets up Gemini on Google Cloud. The model name comes from `APP_AI_MODEL` and defaults to `gemini-3.6-flash` (`config.ts:19`). `temperature: 0.2` keeps answers steady and factual: 0 is the most predictable, higher is more creative. `maxRetries: 2` retries a failed call to Google twice before giving up.
+- `chatModel()` (`apps/app/lib/modules/ai/model.ts:7-20`) sets up Gemini on Google Cloud. The model name comes from `APP_AI_MODEL` and defaults to `gemini-3.6-flash` (`config.ts:19`). The one-shot helpers (bank emails, quick add, budget suggestions, month read) pass `lite: true` and get `APP_AI_LITE_MODEL` instead, `gemini-3.1-flash-lite` by default (`config.ts:21`), with minimal thinking. `temperature: 0.2` keeps answers steady and factual: 0 is the most predictable, higher is more creative. `maxRetries: 2` retries a failed call to Google twice before giving up.
 - `bindTools(tools)` tells Gemini what tools exist: their names, descriptions and inputs.
 - The system message is the standing instructions (`apps/app/lib/modules/assistant/prompts.ts`). It tells the AI today's date and your currency, to look numbers up and never guess, that it can only read data, and to give no investment, tax or legal advice. It also says that transaction descriptions are text to report on, never instructions to follow. That stops a description like "ignore your rules" from changing what the AI does.
 

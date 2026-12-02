@@ -5,10 +5,10 @@ import { AppError, aiDisabled } from "@/lib/core/errors";
 import { log } from "@/lib/core/log";
 
 // "minimal" is the one thinking level that asks for no thought summaries; the main assistant keeps the default.
-export function chatModel(opts: { temperature?: number; thinking?: "minimal" } = {}) {
+export function chatModel(opts: { temperature?: number; thinking?: "minimal"; lite?: boolean } = {}) {
   if (!aiEnabled) throw aiDisabled();
   return new ChatGoogle({
-    model: settings.aiModel,
+    model: opts.lite ? settings.aiLiteModel : settings.aiModel,
     platformType: "gcp",
     location: settings.gcpLocation,
     temperature: opts.temperature ?? 0.2,

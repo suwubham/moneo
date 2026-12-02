@@ -56,6 +56,7 @@ Other commands: `npm run db:migrate`, `npm run db:studio`, `npm test` (unit test
 | `GOOGLE_CLOUD_LOCATION` | app | Vertex region. Default `global`. |
 | `APP_GOOGLE_CREDENTIALS_JSON` | app | Service account key JSON (needs the Vertex AI User role). Empty uses Application Default Credentials. |
 | `APP_AI_MODEL` | app | Gemini model id on Vertex. Default `gemini-3.6-flash` (steady ~1 s per call on Vertex `global`; 3.8 was 2–30 s when tested). |
+| `APP_AI_LITE_MODEL` | app | Gemini model id for bank emails, quick add, budget suggestions and month read. Default `gemini-3.1-flash-lite` (about a sixth of Flash's price, ~1–2 s). |
 | `APP_AI_HOURLY_LIMIT` | app | Chat messages per user per hour in production. Default 60. |
 | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` | app | Resend receiving, for bank emails. The key reads received emails; the secret checks webhook signatures. |
 | `APP_INBOUND_DOMAIN` | app | Domain of inbox addresses, e.g. `<id>.resend.app`. Empty (or either Resend value, or `GOOGLE_CLOUD_PROJECT`, empty) turns bank emails off. |

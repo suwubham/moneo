@@ -34,6 +34,6 @@ Mention the one or two things that changed most or matter most (a budget close t
 If the month is not over yet, say "so far". Say amounts in ${currency}. Do not give advice about investments, tax or products.
 If there is almost no data, say that in one friendly sentence and suggest adding a few transactions.`;
 
-  const reply = await callModel("month_read", () => chatModel({ temperature: 0.4 }).invoke(prompt));
+  const reply = await callModel("month_read", () => chatModel({ temperature: 0.4, lite: true, thinking: "minimal" }).invoke(prompt));
   return visibleText(reply.content).trim();
 }

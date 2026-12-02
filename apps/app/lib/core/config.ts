@@ -17,6 +17,8 @@ const schema = z.object({
   // Service account key JSON. Empty falls back to Application Default Credentials.
   googleCredentialsJson: opt,
   aiModel: z.preprocess(blank, z.string().default("gemini-3.6-flash")),
+  // One-shot helpers (bank emails, quick add, budget suggestions, month read) need no tools or long rules.
+  aiLiteModel: z.preprocess(blank, z.string().default("gemini-3.1-flash-lite")),
   aiHourlyLimit: z.preprocess(blank, z.coerce.number().int().positive().default(60)),
 
   // Inbound bank email via Resend: any of the three empty, or AI off, turns it off.
@@ -47,6 +49,7 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     gcpLocation: env.GOOGLE_CLOUD_LOCATION,
     googleCredentialsJson: env.APP_GOOGLE_CREDENTIALS_JSON,
     aiModel: env.APP_AI_MODEL,
+    aiLiteModel: env.APP_AI_LITE_MODEL,
     aiHourlyLimit: env.APP_AI_HOURLY_LIMIT,
     resendApiKey: env.RESEND_API_KEY,
     resendWebhookSecret: env.RESEND_WEBHOOK_SECRET,

@@ -35,7 +35,7 @@ a little under it where the spend looks flexible (dining, shopping, entertainmen
 Skip categories with tiny averages. The reason is one short plain sentence, no advice about investments or products.`;
 
   const out = await callModel("budget_suggest", () =>
-    chatModel({ temperature: 0.2 }).withStructuredOutput(suggestionSchema, { name: "budget_suggestions" }).invoke(prompt),
+    chatModel({ temperature: 0.2, lite: true, thinking: "minimal" }).withStructuredOutput(suggestionSchema, { name: "budget_suggestions" }).invoke(prompt),
   );
 
   const byId = new Map(open.map((a) => [a.categoryId, a]));
